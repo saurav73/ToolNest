@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import ToolLayout from '../../components/ToolLayout.jsx';
 import FileDrop from '../../components/FileDrop.jsx';
 import { ProcessingNote, BusyLabel } from '../../components/ProcessUI.jsx';
-import { formatBytes, downloadBlob, holdAtLeast, swapExt } from '../../lib/files.js';
+import { formatBytes, downloadBlob, holdAtLeast, swapExt, loadImageFromFile, imageToCanvas, canvasToBlob } from '../../lib/files.js';
 
 /**
  * HEIC/HEIF to JPG or PNG converter. Decoding uses libheif compiled to
@@ -14,7 +14,8 @@ import { formatBytes, downloadBlob, holdAtLeast, swapExt } from '../../lib/files
 export default function HeicConverter({ slug, path, title, description, h1, intro, faqs, content, toFormat }) {
   const [files, setFiles] = useState([]);
   const [quality, setQuality] = useState(92);
-  const [outputs, setOutputs] = useState([]); // {name, blob, url, sourceName}
+  const [resizeWidth, setResizeWidth] = useState('');
+  const [outputs, setOutputs] = useState([]); // {name, blob, url, sourceName, width, height}
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
@@ -35,9 +36,40 @@ export default function HeicConverter({ slug, path, title, description, h1, intr
     setFiles(accepted);
   };
 
+  /**
+   * Scale a decoded image blob down to a max width, keeping its shape.
+   * Photos already narrower than the limit keep the original blob, so
+   * nothing is ever enlarged. Returns the blob plus its dimensions.
+   */
+  const resizeBlob = async (blob, maxW) => {
+    const { img, url } = await loadImageFromFile(blob);
+    try {
+      const width = img.naturalWidth;
+      const height = img.naturalHeight;
+      if (!Number.isFinite(maxW) || maxW <= 0 || maxW >= width) {
+        return { blob, width, height };
+      }
+      const scale = maxW / width;
+      const outW = maxW;
+      const outH = Math.max(1, Math.round(height * scale));
+      const canvas = imageToCanvas(img, outW, outH);
+      if (toFormat.mime === 'image/jpeg') {
+        const ctx = canvas.getContext('2d');
+        ctx.globalCompositeOperation = 'destination-over';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+      const out = await canvasToBlob(canvas, toFormat.mime, toFormat.mime === 'image/jpeg' ? quality / 100 : undefined);
+      return { blob: out, width: outW, height: outH };
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  };
+
   const convertAll = async () => {
     if (!files.length) return;
     const started = Date.now();
+    const maxW = parseInt(resizeWidth, 10);
     setBusy(true);
     setError('');
     setOutputs([]);
@@ -54,13 +86,27 @@ export default function HeicConverter({ slug, path, title, description, h1, intr
             quality: toFormat.mime === 'image/jpeg' ? quality / 100 : undefined,
           });
           const blobs = Array.isArray(res) ? res : [res];
-          blobs.forEach((blob, j) => {
+          for (let j = 0; j < blobs.length; j += 1) {
+            const blob = blobs[j];
             const base = swapExt(f.name, toFormat.ext).replace(/\.[^.]+$/, '');
             const name = blobs.length > 1 ? `${base}-${j + 1}.${toFormat.ext}` : `${base}.${toFormat.ext}`;
-            const url = URL.createObjectURL(blob);
+            let outBlob = blob;
+            let width;
+            let height;
+            if (Number.isFinite(maxW) && maxW > 0) {
+              try {
+                const resized = await resizeBlob(blob, maxW);
+                outBlob = resized.blob;
+                width = resized.width;
+                height = resized.height;
+              } catch (e) {
+                // Resizing failed; the converted photo is still good, so keep it as is.
+              }
+            }
+            const url = URL.createObjectURL(outBlob);
             urlsRef.current.push(url);
-            done.push({ name, blob, url, sourceName: f.name });
-          });
+            done.push({ name, blob: outBlob, url, sourceName: f.name, width, height });
+          }
         } catch (e) {
           done.push({ name: f.name, error: 'Could not be decoded in this browser. Try Chrome or Edge on a desktop for very large photos.' });
         }
@@ -123,6 +169,20 @@ export default function HeicConverter({ slug, path, title, description, h1, intr
             </div>
           )}
 
+          <div className="field" style={{ marginTop: 16 }}>
+            <label htmlFor="heic-resize">Resize while converting (optional, max width in px)</label>
+            <input
+              id="heic-resize"
+              type="number"
+              min="1"
+              step="1"
+              placeholder="For example 1920"
+              value={resizeWidth}
+              onChange={(e) => setResizeWidth(e.target.value)}
+            />
+            <p className="hint">Photos wider than this are scaled down keeping their shape. Photos already narrower than the limit stay at their original size, so nothing is ever enlarged.</p>
+          </div>
+
           <div className="btn-row">
             <button type="button" className="btn" onClick={convertAll} disabled={busy}>
               {busy ? <BusyLabel label="Converting on your device..." /> : `Convert ${files.length} photo${files.length > 1 ? 's' : ''} to ${toFormat.label}`}
@@ -142,7 +202,7 @@ export default function HeicConverter({ slug, path, title, description, h1, intr
                     <>
                       <img src={o.url} alt="" className="file-thumb" />
                       <span className="file-name">{o.name}</span>
-                      <span className="file-size">{formatBytes(o.blob.size)}</span>
+                      <span className="file-size">{formatBytes(o.blob.size)}{o.width ? `, ${o.width} x ${o.height}` : ''}</span>
                       <button type="button" className="btn secondary" onClick={() => downloadBlob(o.blob, o.name)}>Download</button>
                     </>
                   ) : (

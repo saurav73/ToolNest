@@ -18,6 +18,10 @@ const FAQS = [
     q: 'Can I convert many photos at once?',
     a: 'Yes. Drop or select a whole batch and the tool converts them one after another on your device. When more than one photo is ready you can download them individually or all together in a single ZIP file.',
   },
+  {
+    q: 'Can I resize the photo while converting it?',
+    a: 'Yes. Set a max width in pixels before you convert, for example 1920 for a full HD copy, and any photo wider than that is scaled down keeping its shape. Photos already narrower than the limit stay at their original size, so nothing is ever enlarged.',
+  },
 ];
 
 const CONTENT = (
@@ -39,9 +43,11 @@ const CONTENT = (
     <p>
       Drop one photo, or a whole batch, onto the box above. Set the JPG quality
       if you like: 92 percent is the default and keeps photos looking identical
-      to the original while landing at a friendly size. Click convert and watch
-      each photo decode on your device. Results appear in a list with their new
-      sizes; download them one by one, or grab the whole batch as a single ZIP.
+      to the original while landing at a friendly size. You can also set a max
+      width to shrink large photos in the same step, handy for upload limits
+      and smaller files. Click convert and watch each photo decode on your
+      device. Results appear in a list with their new sizes and dimensions;
+      download them one by one, or grab the whole batch as a single ZIP.
       The first conversion in a session takes a moment longer while the decoder
       loads, then the rest of the batch moves quickly.
     </p>
@@ -96,9 +102,9 @@ export default function HeicToJpg() {
       slug="heic-to-jpg"
       path="/heic-to-jpg"
       title="HEIC to JPG Converter: Convert iPhone Photos Free | ToolNest"
-      description="Convert HEIC and HEIF iPhone photos to JPG free in your browser. Batch convert, adjustable quality, no upload, photos stay private."
+      description="Convert HEIC and HEIF iPhone photos to JPG free in your browser. Batch convert, adjustable quality and optional resize, no upload."
       h1="HEIC to JPG Converter"
-      intro="Convert iPhone HEIC and HEIF photos to JPG, one at a time or in a batch, right in your browser. Your photos never leave your device: the decoding happens on your own machine, not on a server."
+      intro="Convert iPhone HEIC and HEIF photos to JPG, one at a time or in a batch, right in your browser, with an optional max width to resize photos in the same step. Your photos never leave your device: the decoding happens on your own machine, not on a server."
       faqs={FAQS}
       content={CONTENT}
       toFormat={{ mime: 'image/jpeg', ext: 'jpg', label: 'JPG' }}

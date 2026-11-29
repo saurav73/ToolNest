@@ -18,6 +18,10 @@ const FAQS = [
     q: 'Can I convert a batch of HEIC photos to PNG?',
     a: 'Yes. Select or drop multiple HEIC and HEIF files and the tool converts them in sequence on your device. Results can be downloaded individually, or all together as one ZIP file when there is more than one.',
   },
+  {
+    q: 'Can I resize the photo while converting it?',
+    a: 'Yes. Set a max width in pixels before you convert, for example 1920 for a full HD copy, and any photo wider than that is scaled down keeping its shape. Photos already narrower than the limit stay at their original size, so nothing is ever enlarged. The PNG output stays lossless at whatever size you choose.',
+  },
 ];
 
 const CONTENT = (
@@ -38,11 +42,12 @@ const CONTENT = (
     <p>
       Drop your HEIC photos onto the box above, one or a whole batch, and click
       convert. Each photo is decoded at full resolution and saved as a PNG,
-      listed with its new size when ready. Download the results one by one, or
-      take the whole batch as a single ZIP. The first conversion takes slightly
-      longer while the on-device decoder loads; after that, the batch flows.
-      There are no settings to tune for PNG, because lossless means the output
-      is simply the decoded photo, pixel for pixel.
+      listed with its new size when ready. You can set a max width to shrink
+      large photos in the same step; photos already narrower than the limit
+      stay at full size, and the PNG output stays lossless at whatever size
+      you choose. Download the results one by one, or take the whole batch
+      as a single ZIP. The first conversion takes slightly longer while the
+      on-device decoder loads; after that, the batch flows.
     </p>
     <h2>When PNG is the right target</h2>
     <ul>
@@ -96,9 +101,9 @@ export default function HeicToPng() {
       slug="heic-to-png"
       path="/heic-to-png"
       title="HEIC to PNG Converter: Convert iPhone Photos Free | ToolNest"
-      description="Convert HEIC and HEIF iPhone photos to lossless PNG free in your browser. Batch support, no upload, photos never leave your device."
+      description="Convert HEIC and HEIF iPhone photos to lossless PNG free in your browser. Batch support and optional resize, no upload, photos stay private."
       h1="HEIC to PNG Converter"
-      intro="Convert iPhone HEIC and HEIF photos to lossless PNG, one at a time or in a batch, right in your browser. Decoding happens on your own device, so your photos are never uploaded anywhere."
+      intro="Convert iPhone HEIC and HEIF photos to lossless PNG, one at a time or in a batch, right in your browser, with an optional max width to resize photos in the same step. Decoding happens on your own device, so your photos are never uploaded anywhere."
       faqs={FAQS}
       content={CONTENT}
       toFormat={{ mime: 'image/png', ext: 'png', label: 'PNG' }}
