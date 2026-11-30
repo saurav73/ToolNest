@@ -197,8 +197,8 @@ export const TOOLS = [
     path: '/merge-pdf',
     name: 'Merge PDF',
     category: 'PDF Tools',
-    blurb: 'Combine multiple PDF files into a single document, in the order you choose, with drag and drop reordering.',
-    keywords: 'merge pdf, combine pdf, join pdf files, reorder pdf files, drag and drop merge pdf',
+    blurb: 'Combine multiple PDF files and JPG, PNG or WebP images into a single document, in the order you choose, with drag and drop reordering.',
+    keywords: 'merge pdf, combine pdf, join pdf files, reorder pdf files, drag and drop merge pdf, merge pdf and jpg, merge pdf with images',
   },
   {
     slug: 'split-pdf',

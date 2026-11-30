@@ -3,12 +3,15 @@ import { PDFDocument } from 'pdf-lib';
 import ToolLayout from '../../components/ToolLayout.jsx';
 import FileDrop from '../../components/FileDrop.jsx';
 import { ProcessingNote, SuccessDownload, BusyLabel } from '../../components/ProcessUI.jsx';
-import { formatBytes, downloadBlob, holdAtLeast } from '../../lib/files.js';
+import { formatBytes, downloadBlob, holdAtLeast, loadImageFromFile, imageToCanvas, canvasToBlob } from '../../lib/files.js';
+
+const isPdfFile = (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+const isImageFile = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(f.name);
 
 const FAQS = [
   {
     q: 'Is there a limit to how many PDFs I can merge?',
-    a: 'There is no fixed limit in the tool; the practical limit is your device\'s memory, because every file is held in the browser tab while merging. Merging dozens of normal documents is fine. Very large scans (hundreds of megabytes in total) may struggle on low-memory phones.',
+    a: 'There is no fixed limit in the tool; the practical limit is your device\'s memory, because every file is held in the browser tab while merging. Merging dozens of normal documents is fine. Very large scans (hundreds of megabytes in total) may struggle on low-memory phones. Images count toward the same memory limit.',
   },
   {
     q: 'Are my PDFs uploaded to a server?',
@@ -17,6 +20,10 @@ const FAQS = [
   {
     q: 'Will the merged PDF keep its quality and links?',
     a: 'Yes. Merging copies pages exactly as they are, so text stays selectable, images keep their resolution, and internal links and bookmarks within each document are preserved. The page order in the result matches the order of files in your list.',
+  },
+  {
+    q: 'Can I merge images with my PDFs?',
+    a: 'Yes. Add JPG, PNG or WebP images next to your PDFs and each image becomes a full page in the merged document, sized to the image, in the order you place it. That is handy for a scanned page saved as a photo or a signed page photographed on your phone.',
   },
   {
     q: 'How do I change the order of the documents?',
@@ -29,7 +36,10 @@ const CONTENT = (
     <h2>Combine PDFs into one document</h2>
     <p>
       Add two or more PDF files, arrange them in the order you want, and download a
-      single merged document. Merging is done by copying pages losslessly, so
+      single merged document. You can also drop JPG, PNG or WebP images into the
+      same list, and each one becomes a full page in the merged file, so a form
+      and its scanned pages land in one document without a separate conversion
+      step. Merging is done by copying pages losslessly, so
       nothing is re-rendered or degraded, and it happens entirely in your browser:
       your documents are never uploaded to any server.
     </p>
@@ -39,6 +49,7 @@ const CONTENT = (
       <li>Combine monthly statements into a single yearly document.</li>
       <li>Assemble a portfolio or application from separate scans.</li>
       <li>Merge chapter PDFs into one book or report.</li>
+      <li>Combine a PDF form with scanned pages saved as JPGs into one file for a portal upload.</li>
     </ul>
     <p>
       Need the opposite? The <a href="/split-pdf">Split PDF</a> tool pulls pages
@@ -46,7 +57,7 @@ const CONTENT = (
     </p>
     <h2>How merging works under the hood</h2>
     <p>
-      When you add files, your browser reads each PDF into memory as raw bytes. The tool then uses pdf-lib, an open source JavaScript library that runs entirely on your device, to open every document, list its pages, and copy those pages into a brand new PDF in the order you set. Copying is different from printing or converting. The original page content, including embedded fonts, vector drawings, and image data, is carried across exactly as it was stored. Nothing is redrawn or sent to a remote computer. Because the work happens locally, closing the tab clears the memory and no copy is left behind on a server. A modern laptop handles hundreds of pages without trouble, while an older phone with limited memory may slow down on huge scanned files.
+      When you add files, your browser reads each PDF into memory as raw bytes. The tool then uses pdf-lib, an open source JavaScript library that runs entirely on your device, to open every document, list its pages, and copy those pages into a brand new PDF in the order you set. An image you add is placed on its own page, sized to the image, so a photo or scan keeps its full resolution. Copying is different from printing or converting. The original page content, including embedded fonts, vector drawings, and image data, is carried across exactly as it was stored. Nothing is redrawn or sent to a remote computer. Because the work happens locally, closing the tab clears the memory and no copy is left behind on a server. A modern laptop handles hundreds of pages without trouble, while an older phone with limited memory may slow down on huge scanned files.
     </p>
     <h2>Practical tips for a cleaner merge</h2>
     <ul>
@@ -58,7 +69,7 @@ const CONTENT = (
     </ul>
     <h2>A worked example</h2>
     <p>
-      Suppose you are applying for a visa and need to send one file instead of five separate uploads. You have a 2 page application form at 180 KB, a 1 page passport scan at 1.4 MB, a 4 page bank statement at 620 KB, a 1 page photo page at 900 KB, and a 2 page invitation letter at 240 KB. Added in that order, the merge produces a 10 page document of roughly 3.3 MB. You can open the result, confirm the passport scan appears on page 3 right after the form, and send one attachment instead of five. If the portal limit is 2 MB, you would then compress that single merged file rather than shrinking each piece separately.
+      Suppose you are applying for a visa and need to send one file instead of five separate uploads. You have a 2 page application form at 180 KB, a 1 page passport scan at 1.4 MB, a 4 page bank statement at 620 KB, a 1 page photo page at 900 KB (a JPG added directly, no conversion step), and a 2 page invitation letter at 240 KB. Added in that order, the merge produces a 10 page document of roughly 3.3 MB. You can open the result, confirm the passport scan appears on page 3 right after the form, and send one attachment instead of five. If the portal limit is 2 MB, you would then compress that single merged file rather than shrinking each piece separately.
     </p>
     <h2>Common mistakes to avoid</h2>
     <ul>
@@ -82,7 +93,7 @@ export default function MergePdf() {
   const [result, setResult] = useState(null);
 
   const addFiles = (newFiles) => {
-    setFiles((prev) => [...prev, ...newFiles.filter((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'))]);
+    setFiles((prev) => [...prev, ...newFiles.filter((f) => isPdfFile(f) || isImageFile(f))]);
     setStatus(null);
     setResult(null);
   };
@@ -108,9 +119,27 @@ export default function MergePdf() {
     });
   };
 
+  const addImagePage = async (out, f) => {
+    let embed;
+    if (f.type === 'image/jpeg') {
+      embed = await out.embedJpg(new Uint8Array(await f.arrayBuffer()));
+    } else if (f.type === 'image/png') {
+      embed = await out.embedPng(new Uint8Array(await f.arrayBuffer()));
+    } else {
+      const { img, url } = await loadImageFromFile(f);
+      const canvas = imageToCanvas(img, img.naturalWidth, img.naturalHeight);
+      const blob = await canvasToBlob(canvas, 'image/png');
+      URL.revokeObjectURL(url);
+      embed = await out.embedPng(new Uint8Array(await blob.arrayBuffer()));
+    }
+    const page = out.addPage([embed.width, embed.height]);
+    page.drawImage(embed, { x: 0, y: 0, width: embed.width, height: embed.height });
+    return 1;
+  };
+
   const merge = async () => {
     if (files.length < 2) {
-      setStatus({ ok: false, msg: 'Add at least two PDF files to merge.' });
+      setStatus({ ok: false, msg: 'Add at least two files to merge.' });
       return;
     }
     const started = Date.now();
@@ -121,11 +150,15 @@ export default function MergePdf() {
       const out = await PDFDocument.create();
       let pages = 0;
       for (const f of files) {
-        const bytes = await f.arrayBuffer();
-        const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-        const copied = await out.copyPages(doc, doc.getPageIndices());
-        copied.forEach((p) => out.addPage(p));
-        pages += copied.length;
+        if (isImageFile(f)) {
+          pages += await addImagePage(out, f);
+        } else {
+          const bytes = await f.arrayBuffer();
+          const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+          const copied = await out.copyPages(doc, doc.getPageIndices());
+          copied.forEach((p) => out.addPage(p));
+          pages += copied.length;
+        }
       }
       const merged = await out.save();
       await holdAtLeast(started);
@@ -136,7 +169,7 @@ export default function MergePdf() {
         count: files.length,
       });
     } catch (e) {
-      setStatus({ ok: false, msg: 'One of the files could not be read as a PDF. Encrypted or damaged files cannot be merged.' });
+      setStatus({ ok: false, msg: 'One of the files could not be read. Encrypted or damaged PDFs and unsupported images cannot be merged.' });
     }
     setBusy(false);
   };
@@ -145,14 +178,14 @@ export default function MergePdf() {
     <ToolLayout
       slug="merge-pdf"
       path="/merge-pdf"
-      title="Merge PDF: Combine PDF Files Free, No Sign-Up | ToolNest"
-      description="Merge PDF files into one document free, in your browser. Drag files into order, no upload, no sign-up. Files stay on your device."
+      title="Merge PDF and Images Into One PDF Free Online | ToolNest"
+      description="Merge PDF files and images into one document free, in your browser. Drag files into order, no upload, no sign-up."
       h1="Merge PDF"
-      intro="Combine PDF files into one document free, in exactly the order you choose, with no sign-up and no page limit. Drag files up or down the list to reorder them. Everything happens in your browser, so private documents are never uploaded."
+      intro="Combine PDF files and images into one document free, in exactly the order you choose, with no sign-up and no page limit. Drag files up or down the list to reorder them. Everything happens in your browser, so private documents are never uploaded."
       faqs={FAQS}
       content={CONTENT}
     >
-      <FileDrop accept="application/pdf,.pdf" multiple onFiles={addFiles} label="Drop PDF files here, or click to choose them" />
+      <FileDrop accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple onFiles={addFiles} label="Drop PDF files and images here, or click to choose them" />
 
       {files.length > 1 && <p className="reorder-hint">Drag files up or down to reorder them, or use the Up and Down buttons.</p>}
       {files.length > 0 && (
@@ -167,7 +200,7 @@ export default function MergePdf() {
               onDrop={(e) => { e.preventDefault(); reorderByDrag(dragIdx, i); setDragIdx(null); setDropIdx(null); }}
               onDragEnd={() => { setDragIdx(null); setDropIdx(null); }}
             >
-              <span className="file-name">{i + 1}. {f.name}</span>
+              <span className="file-name">{i + 1}. {f.name}{isImageFile(f) ? ' (image)' : ''}</span>
               <span className="file-size">{formatBytes(f.size)}</span>
               <span className="file-actions">
                 <button type="button" className="btn ghost" onClick={() => move(i, -1)} disabled={i === 0}>Up</button>
@@ -190,7 +223,7 @@ export default function MergePdf() {
       )}
       <div className="btn-row">
         <button type="button" className="btn" onClick={merge} disabled={busy || files.length < 2}>
-          {busy ? <BusyLabel label="Merging your PDFs..." /> : `Merge ${files.length || ''} PDFs`}
+          {busy ? <BusyLabel label="Merging your PDFs..." /> : `Merge ${files.length || ''} ${files.some(isImageFile) ? 'files' : 'PDFs'}`}
         </button>
         {files.length > 0 && (
           <button type="button" className="btn ghost" onClick={() => { setFiles([]); setResult(null); setStatus(null); }} disabled={busy}>Clear list</button>
