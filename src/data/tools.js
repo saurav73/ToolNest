@@ -59,8 +59,8 @@ export const TOOLS = [
     path: '/base64-encoder-decoder',
     name: 'Base64 Encoder / Decoder',
     category: 'Developer Tools',
-    blurb: 'Encode text or any file up to 10 MB to Base64, or decode Base64 back to readable text or a downloadable file, with full Unicode support.',
-    keywords: 'base64 encode, base64 decode, base64 converter, file to base64, base64 file encoder, decode base64 to file',
+    blurb: 'Encode text or any file up to 10 MB to standard or URL-safe Base64, or decode Base64 back to readable text or a downloadable file, with full Unicode support.',
+    keywords: 'base64 encode, base64 decode, base64 converter, file to base64, base64 file encoder, decode base64 to file, url safe base64, base64url',
   },
   {
     slug: 'lorem-ipsum-generator',

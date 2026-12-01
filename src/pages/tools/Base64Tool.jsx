@@ -29,8 +29,12 @@ const FAQS = [
     a: 'Yes. The encoder first converts your text to UTF-8 bytes, so accents, non-Latin scripts and emoji all encode and decode correctly instead of producing errors or garbled output.',
   },
   {
+    q: 'What is URL-safe Base64?',
+    a: 'URL-safe Base64 is the same encoding with a web friendly alphabet: plus becomes minus, slash becomes underscore, and the trailing = padding is dropped. It is the variant used in JWT tokens and in URLs, where + and / would need escaping. Tick the "URL-safe Base64" box above the buttons and the encoder produces it; the decoder then accepts it too.',
+  },
+  {
     q: 'Why does encoded text end with = signs?',
-    a: 'Base64 works in blocks of three bytes that become four characters. When the input does not divide evenly, padding characters (=) are added to complete the final block. One or two trailing = signs are normal.',
+    a: 'Base64 works in blocks of three bytes that become four characters. When the input does not divide evenly, padding characters (=) are added to complete the final block. One or two trailing = signs are normal. In URL-safe mode the box above removes the padding, which is normal for that variant.',
   },
 ];
 
@@ -42,8 +46,11 @@ const CONTENT = (
       attachments, JWT parts and configuration values. This tool converts both ways
       with full Unicode support, so text with accents or emoji survives the round
       trip, and it also handles files: upload any file up to 10 MB to encode it,
-      or paste Base64 and download the original file back. Decoding validates the
-      input and explains the problem if the string is not valid Base64.
+      or paste Base64 and download the original file back. It also offers the
+      URL-safe variant, which swaps plus for minus and slash for underscore and
+      drops the padding, so encoded values can sit in a URL or a JWT without
+      escaping. Decoding validates the input and explains the problem if the
+      string is not valid Base64.
     </p>
     <h2>Files in, files out</h2>
     <p>
@@ -82,8 +89,8 @@ const CONTENT = (
     <ul>
       <li><strong>Decode before you trust:</strong> if a link, token or config value contains a long Base64 looking string, decode it here to see the plain text it carries before pasting it anywhere sensitive.</li>
       <li><strong>Expect the size increase:</strong> budget about 33 percent more space for encoded data. A 300 KB image becomes roughly 400 KB as a data URI, which matters for page weight and email limits.</li>
-      <li><strong>Keep padding intact:</strong> the equals signs at the end are part of the data. Some systems accept strings without them, but many decoders fail, so copy the full string including padding.</li>
-      <li><strong>Watch for the URL safe variant:</strong> Base64 meant for web addresses swaps plus for minus and slash for underscore. If decoding fails on a string full of those two characters, it is probably the URL safe flavor.</li>
+      <li><strong>Keep padding intact:</strong> the equals signs at the end are part of the data in standard Base64. Some systems accept strings without them, but many decoders fail, so copy the full string including padding. In URL-safe mode the tool drops the padding for you, which is correct for that variant.</li>
+      <li><strong>Watch for the URL safe variant:</strong> Base64 meant for web addresses swaps plus for minus and slash for underscore. If decoding fails on a string full of those two characters, it is probably the URL safe flavor, so tick the "URL-safe Base64" box above the buttons and decode again.</li>
       <li><strong>Decode in layers when data is nested:</strong> JSON web tokens and some config formats encode more than once. If the decoded result still looks like Base64, run it through the decoder a second time.</li>
     </ul>
     <h2>A worked example with real values</h2>
@@ -130,17 +137,28 @@ function encodeBase64(text) {
   return encodeBytes(new TextEncoder().encode(text));
 }
 
-function decodeBytes(b64) {
+function toUrlSafe(b64) {
+  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromUrlSafe(s) {
+  let out = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (out.length % 4 !== 0) out += '=';
+  return out;
+}
+
+function decodeBytes(b64, urlSafe) {
   const clean = b64.replace(/\s/g, '');
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(clean) || clean.length % 4 === 1) {
+  const normalized = urlSafe ? fromUrlSafe(clean) : clean;
+  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(normalized) || normalized.length % 4 === 1) {
     throw new Error('That does not look like valid Base64. Check for missing or extra characters.');
   }
-  const binary = atob(clean);
+  const binary = atob(normalized);
   return Uint8Array.from(binary, (ch) => ch.charCodeAt(0));
 }
 
-function decodeBase64(b64) {
-  return new TextDecoder('utf-8', { fatal: true }).decode(decodeBytes(b64));
+function decodeBase64(b64, urlSafe) {
+  return new TextDecoder('utf-8', { fatal: true }).decode(decodeBytes(b64, urlSafe));
 }
 
 export default function Base64Tool() {
@@ -149,6 +167,7 @@ export default function Base64Tool() {
   const [status, setStatus] = useState(null);
   const [fileInfo, setFileInfo] = useState(null);
   const [decodeName, setDecodeName] = useState('decoded.bin');
+  const [urlSafe, setUrlSafe] = useState(false);
 
   const run = (encode) => {
     if (!input) {
@@ -156,7 +175,12 @@ export default function Base64Tool() {
       return;
     }
     try {
-      setOutput(encode ? encodeBase64(input) : decodeBase64(input));
+      if (encode) {
+        const encoded = encodeBase64(input);
+        setOutput(urlSafe ? toUrlSafe(encoded) : encoded);
+      } else {
+        setOutput(decodeBase64(input, urlSafe));
+      }
       setStatus({ ok: true, msg: encode ? 'Encoded successfully.' : 'Decoded successfully.' });
     } catch (e) {
       setOutput('');
@@ -174,7 +198,8 @@ export default function Base64Tool() {
     }
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
-      setOutput(encodeBytes(bytes));
+      const encoded = encodeBytes(bytes);
+      setOutput(urlSafe ? toUrlSafe(encoded) : encoded);
       setFileInfo({ name: file.name, size: file.size });
       setStatus({ ok: true, msg: `Encoded ${file.name} (${formatBytes(file.size)}). The Base64 string is in the result box.` });
     } catch (err) {
@@ -189,7 +214,7 @@ export default function Base64Tool() {
       return;
     }
     try {
-      const bytes = decodeBytes(input);
+      const bytes = decodeBytes(input, urlSafe);
       const name = (decodeName || '').trim() || 'decoded.bin';
       downloadBlob(new Blob([bytes]), name);
       setStatus({ ok: true, msg: `Decoded file saved as ${name} (${formatBytes(bytes.length)}).` });
@@ -203,9 +228,9 @@ export default function Base64Tool() {
       slug="base64-encoder-decoder"
       path="/base64-encoder-decoder"
       title="Base64 Encoder and Decoder: Files and Text | ToolNest"
-      description="Encode files or text to Base64 and decode Base64 back to text or a file, with full Unicode support. Free and private."
+      description="Encode files or text to Base64, including the URL-safe variant, and decode Base64 back to text or a file. Free and private."
       h1="Base64 Encoder / Decoder"
-      intro="Convert text to Base64, or decode a Base64 string back to readable text. You can also encode any file up to 10 MB, or download a decoded file."
+      intro="Convert text to Base64, or decode a Base64 string back to readable text. You can also encode any file up to 10 MB, download a decoded file, or switch to the URL-safe variant for tokens and links."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -239,6 +264,12 @@ export default function Base64Tool() {
         />
       </div>
       {status && <div className={`message ${status.ok ? 'ok' : 'err'}`}>{status.msg}</div>}
+      <div className="checks">
+        <label>
+          <input type="checkbox" checked={urlSafe} onChange={(e) => setUrlSafe(e.target.checked)} />
+          URL-safe Base64 (uses - and _ instead of + and /, no padding)
+        </label>
+      </div>
       <div className="btn-row">
         <button type="button" className="btn" onClick={() => run(true)}>Encode to Base64</button>
         <button type="button" className="btn secondary" onClick={() => run(false)}>Decode from Base64</button>
