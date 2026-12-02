@@ -6,7 +6,11 @@ import { downloadBlob, loadImageFromFile } from '../../lib/files.js';
 const FAQS = [
   {
     q: 'What can a QR code contain?',
-    a: 'Any short text: a website link, WiFi network name and password, contact details, a payment address, or a plain message. Phones read the code with the camera and act on the content, opening links in the browser or offering to join a network. Pick a content type above the input and the tool builds the standard format for you, so you never have to type it by hand.',
+    a: 'Any short text: a website link, WiFi network name and password, contact details, a place on the map, a payment address, or a plain message. Phones read the code with the camera and act on the content, opening links in the browser or offering to join a network. Pick a content type above the input and the tool builds the standard format for you, so you never have to type it by hand.',
+  },
+  {
+    q: 'How do I make a QR code for a location?',
+    a: 'Pick Location above and enter the latitude and longitude, plus an optional place name. The tool builds a geo: link, the standard map format, so scanning it opens the spot in the phone map app. Right-click a spot in Google Maps, or press and hold it on a phone, to copy its coordinates. On iPhone the geo: link is less reliable, so for iPhone-heavy audiences paste a Google Maps share link into the Link or text mode instead.',
   },
   {
     q: 'How do I make a WiFi QR code?',
@@ -49,7 +53,8 @@ const CONTENT = (
       Pick a content type, fill in the details, and download your QR code as a
       PNG or SVG. Alongside links and plain text you can build a WiFi code
       that joins a network in one scan, a contact card that saves straight to
-      the phone, a pre-filled email or SMS, or a one-tap phone call. Then style
+      the phone, a pre-filled email or SMS, a one-tap phone call, or a location
+      code that opens a spot on the map. Then style
       the code with solid colors, gradients (including an Instagram gradient),
       rounded or dotted modules, shaped corner eyes, and a center image: upload
       your own logo or pick one of the built in pictures. QR codes bridge print
@@ -57,14 +62,17 @@ const CONTENT = (
       signs all use them to send people to a page with one camera point. There
       are no watermarks, no sign-up and no download limits.
     </p>
-    <h2>WiFi, contact and message codes</h2>
+    <h2>WiFi, contact, location and message codes</h2>
     <p>
       The content types use the standard formats phones expect, so a scan does
       the right thing without extra steps. A WiFi code carries the network name,
       password and security type, and joins the network when scanned, which
       suits cafes, guest rooms and offices far better than a password on a
       sticky note. A contact code is a vCard with name, phone, email, company
-      and website, ready to save to the address book. An email code opens the
+      and website, ready to save to the address book. A location code carries
+      latitude and longitude, and scanning it opens the spot in the phone map
+      app, which suits event venues, trailheads and shop windows far better
+      than a typed address. An email code opens the
       mail app with the address, subject and message already filled in, an SMS
       code opens a text message ready to send, and a phone code starts a call
       to the number. Keep each code to the fields you need: a short payload
@@ -225,13 +233,14 @@ function luminance(hex) {
 
 export default function QrGenerator() {
   const [text, setText] = useState('');
-  const [mode, setMode] = useState('text'); // text | wifi | vcard | email | sms | phone
+  const [mode, setMode] = useState('text'); // text | wifi | vcard | email | sms | phone | geo
   const [wifi, setWifi] = useState({ ssid: '', password: '', security: 'WPA', hidden: false });
   const [showWifiPassword, setShowWifiPassword] = useState(false);
   const [vcard, setVcard] = useState({ firstName: '', lastName: '', phone: '', email: '', org: '', title: '', website: '' });
   const [email, setEmail] = useState({ to: '', subject: '', body: '' });
   const [sms, setSms] = useState({ number: '', message: '' });
   const [phone, setPhone] = useState('');
+  const [geo, setGeo] = useState({ lat: '', lng: '', label: '' });
   const [fg, setFg] = useState('#000000');
   const [bg, setBg] = useState('#ffffff');
   const [gradientId, setGradientId] = useState('');
@@ -312,11 +321,34 @@ export default function QrGenerator() {
 
   const phonePayload = () => (phone.trim() ? `tel:${phone.trim()}` : '');
 
+  /* geo: link (RFC 5870): latitude -90 to 90, longitude -180 to 180, rounded
+     to 6 decimals (about 11 cm). An optional label rides in the Android
+     ?q=LAT,LNG(NAME) form so the pin shows a name. Out-of-range values are
+     flagged instead of encoded, the 2qrc pattern. */
+  const roundCoord = (n) => String(Math.round(n * 1e6) / 1e6);
+  const geoLat = parseFloat(geo.lat);
+  const geoLng = parseFloat(geo.lng);
+  const geoValid = Number.isFinite(geoLat) && geoLat >= -90 && geoLat <= 90
+    && Number.isFinite(geoLng) && geoLng >= -180 && geoLng <= 180;
+  const geoError = mode === 'geo' && (geo.lat.trim() || geo.lng.trim()) && !geoValid
+    ? 'Enter a latitude between -90 and 90 and a longitude between -180 and 180.'
+    : '';
+  const geoPayload = () => {
+    if (!geoValid) return '';
+    const lat = roundCoord(geoLat);
+    const lng = roundCoord(geoLng);
+    const label = geo.label.trim();
+    return label
+      ? `geo:${lat},${lng}?q=${lat},${lng}(${encodeURIComponent(label)})`
+      : `geo:${lat},${lng}`;
+  };
+
   const payload = mode === 'text' ? text
     : mode === 'wifi' ? wifiPayload()
     : mode === 'vcard' ? vcardPayload()
     : mode === 'email' ? emailPayload()
     : mode === 'sms' ? smsPayload()
+    : mode === 'geo' ? geoPayload()
     : phonePayload();
 
   const buildOptions = (size) => {
@@ -548,10 +580,10 @@ export default function QrGenerator() {
     <ToolLayout
       slug="qr-code-generator"
       path="/qr-code-generator"
-      title="QR Code Generator: WiFi, vCard, Link and More | ToolNest"
-      description="Make free QR codes for links, WiFi, contacts, email and SMS, or make up to 100 at once from a list. Colors, gradients and a logo. No sign-up."
+      title="QR Code Generator: Location, WiFi, vCard, Link | ToolNest"
+      description="Make free QR codes for links, WiFi, locations, contacts, email and SMS, or make up to 100 at once. Colors, gradients and a logo."
       h1="QR Code Generator"
-      intro="Turn a link, WiFi network, contact card, email or text message into a QR code, style it with colors, gradients, shapes and a center logo, and download it as PNG or SVG. The codes never expire, because your data is encoded directly into the pattern rather than stored on a server, and there is no watermark and no sign-up. Need a whole set? Paste a list below and make up to 100 codes at once, then download them as one ZIP."
+      intro="Turn a link, WiFi network, contact card, email, text message or place on the map into a QR code, style it with colors, gradients, shapes and a center logo, and download it as PNG or SVG. The codes never expire, because your data is encoded directly into the pattern rather than stored on a server, and there is no watermark and no sign-up. Need a whole set? Paste a list below and make up to 100 codes at once, then download them as one ZIP."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -564,6 +596,7 @@ export default function QrGenerator() {
           { id: 'email', name: 'Email' },
           { id: 'sms', name: 'SMS' },
           { id: 'phone', name: 'Phone' },
+          { id: 'geo', name: 'Location' },
         ].map((m) => (
           <button
             key={m.id}
@@ -697,6 +730,48 @@ export default function QrGenerator() {
             <label htmlFor="qr-sms-message">Message</label>
             <textarea id="qr-sms-message" value={sms.message} onChange={(e) => setSms({ ...sms, message: e.target.value })} placeholder="The text the message should start with" />
           </div>
+        </>
+      )}
+
+      {mode === 'geo' && (
+        <>
+          <div className="row">
+            <div className="field">
+              <label htmlFor="qr-geo-lat">Latitude</label>
+              <input
+                id="qr-geo-lat"
+                type="text"
+                inputMode="decimal"
+                value={geo.lat}
+                onChange={(e) => setGeo({ ...geo, lat: e.target.value })}
+                placeholder="e.g. 27.7172"
+                autoFocus
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="qr-geo-lng">Longitude</label>
+              <input
+                id="qr-geo-lng"
+                type="text"
+                inputMode="decimal"
+                value={geo.lng}
+                onChange={(e) => setGeo({ ...geo, lng: e.target.value })}
+                placeholder="e.g. 85.3240"
+              />
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="qr-geo-label">Place name (optional)</label>
+            <input
+              id="qr-geo-label"
+              type="text"
+              value={geo.label}
+              onChange={(e) => setGeo({ ...geo, label: e.target.value })}
+              placeholder="e.g. Thamel, Kathmandu"
+            />
+          </div>
+          {geoError && <div className="message warn">{geoError}</div>}
+          <p className="hint">Right-click a spot in Google Maps, or press and hold it on a phone, to copy its coordinates. Scanning the code opens the spot in the phone map app.</p>
         </>
       )}
 
