@@ -7,7 +7,39 @@ const MODES = [
   { id: 'words', label: 'Reverse word order', hint: 'Words stay intact, their order flips.' },
   { id: 'eachWord', label: 'Reverse each word', hint: 'Every word is spelled backwards, order stays.' },
   { id: 'lines', label: 'Reverse line order', hint: 'The last line becomes the first.' },
+  { id: 'upsideDown', label: 'Upside down', hint: 'Turned 180 degrees: order reversed, each letter swapped for a rotated look-alike.' },
+  { id: 'mirror', label: 'Mirror', hint: 'Reflected left to right: order reversed, each letter swapped for its mirror look-alike.' },
 ];
+
+/* Rotated look-alikes: each letter maps to the Unicode character that
+   resembles it turned 180 degrees. Unmapped characters keep their shape
+   and only move position. */
+const UPSIDE_DOWN_MAP = {
+  a: 'ɐ', b: 'q', c: 'ɔ', d: 'p', e: 'ǝ', f: 'ɟ', g: 'ƃ', h: 'ɥ', i: 'ᴉ',
+  j: 'ɾ', k: 'ʞ', l: 'ꞁ', m: 'ɯ', n: 'u', o: 'o', p: 'd', q: 'b', r: 'ɹ',
+  s: 's', t: 'ʇ', u: 'n', v: 'ʌ', w: 'ʍ', x: 'x', y: 'ʎ', z: 'z',
+  A: '∀', B: 'ᗺ', C: 'Ɔ', D: 'ᗡ', E: 'Ǝ', F: 'Ⅎ', G: '⅁', H: 'H', I: 'I',
+  J: 'ſ', K: 'ꓘ', L: '⅂', M: 'W', N: 'N', O: 'O', P: 'Ԁ', Q: 'Ò', R: 'ᴚ',
+  S: 'S', T: '⊥', U: '∩', V: 'Λ', W: 'M', X: 'X', Y: '⅄', Z: 'Z',
+  0: '0', 1: 'Ɩ', 2: 'ᄅ', 3: 'Ɛ', 4: 'ㄣ', 5: 'ϛ', 6: '9', 7: 'ㄥ', 8: '8', 9: '6',
+  '.': '˙', ',': "'", '?': '¿', '!': '¡', '(': ')', ')': '(', '[': ']', ']': '[',
+  '{': '}', '}': '{', '&': '⅋', _: '‾', '"': '„', "'": '‚',
+};
+
+/* Reflected look-alikes: each letter maps to the Unicode character that
+   resembles it seen in a mirror. */
+const MIRROR_MAP = {
+  a: 'ɒ', b: 'd', c: 'ɔ', d: 'b', e: 'ɘ', f: 'ʇ', g: 'ϱ', h: 'ʜ', i: 'i',
+  j: 'ꞁ', k: 'ʞ', l: 'l', m: 'm', n: 'n', o: 'o', p: 'q', q: 'p', r: 'ɿ',
+  s: 'ƨ', t: 'ƚ', u: 'u', v: 'v', w: 'w', x: 'x', y: 'γ', z: 'ƹ',
+  B: 'ᗺ', C: 'Ɔ', D: 'ᗡ', E: 'Ǝ', F: 'ꟻ', G: 'Ꭾ', J: 'Ⴑ', K: 'ꓘ', L: '⅃',
+  N: 'И', P: 'ꟼ', R: 'Я', S: 'Ƨ', Z: 'Ƹ',
+  3: 'Ɛ', '?': '⸮',
+};
+
+function flipText(text, map) {
+  return [...text].reverse().map((ch) => map[ch] ?? ch).join('');
+}
 
 function reverseText(text, mode) {
   if (!text) return '';
@@ -17,6 +49,8 @@ function reverseText(text, mode) {
     case 'eachWord':
       return text.split(/(\s+)/).map((part) => (/^\s+$/.test(part) ? part : [...part].reverse().join(''))).join('');
     case 'lines': return text.split('\n').reverse().join('\n');
+    case 'upsideDown': return flipText(text, UPSIDE_DOWN_MAP);
+    case 'mirror': return flipText(text, MIRROR_MAP);
     default: return text;
   }
 }
@@ -31,23 +65,31 @@ const FAQS = [
     a: 'Reversing characters flips every letter, turning "hello world" into "dlrow olleh". Reversing word order keeps each word intact and flips their sequence, giving "world hello". Reversing each word combines the two: letters flip inside each word but the words stay in place, giving "olleh dlrow".',
   },
   {
+    q: 'How do I make upside down text?',
+    a: 'Choose the Upside down mode, type your text and copy the result. The tool reverses the order and swaps each letter for a Unicode character that looks rotated 180 degrees, so "text" becomes "ʇxǝʇ". Because the result is plain text, it pastes into Instagram bios, WhatsApp, Discord names and comments unchanged. Short words and names look best, and a few capitals are close look-alikes rather than exact rotations.',
+  },
+  {
+    q: 'What is the difference between upside down and mirror text?',
+    a: 'Both reverse the order, but they swap the letters differently. Upside down rotates every glyph half a turn, so "Hello World" becomes "pꞁɹoM oꞁꞁǝH" and reads correctly when you turn the screen over. Mirror reflects every glyph left to right, so the same words become "blɿoW ollɘH" and read correctly in a mirror. Pick Upside down for bios and playful posts, Mirror when you need a reflection effect.',
+  },
+  {
     q: 'Does it handle emoji and accented letters correctly?',
-    a: 'Yes. Character reversal here works on proper Unicode characters rather than raw bytes, so accented letters and most emoji reverse as complete symbols instead of breaking into invalid characters.',
+    a: 'Yes. Character reversal here works on proper Unicode characters rather than raw bytes, so accented letters and most emoji reverse as complete symbols instead of breaking into invalid characters. In upside down and mirror modes, emoji move position but keep their shape, since Unicode has no rotated emoji.',
   },
   {
     q: 'Is reversed text the same as mirror text?',
-    a: 'Not quite. Reversed text reads in the opposite order. Mirror text also flips each glyph horizontally, which needs special characters or fonts and will not survive copy and paste everywhere. This tool produces reversed text you can paste anywhere.',
+    a: 'Not quite. Reversed text only reads in the opposite order and keeps every letter as it is. Mirror text also swaps each letter for a look-alike that reads as its reflection, so "hello" becomes "ollɘʜ". Use the Mirror mode above when you want the reflected effect, and plain character reversal when you only want the order flipped.',
   },
 ];
 
 const CONTENT = (
   <>
-    <h2>Flip text four different ways</h2>
+    <h2>Flip text six different ways</h2>
     <p>
-      One tool, four kinds of backwards: reverse every character, reverse the order
-      of the words, reverse the letters inside each word, or reverse the order of
-      the lines. Each mode updates live as you type, so you can compare results and
-      copy the one you need.
+      One tool, six kinds of backwards: reverse every character, reverse the order
+      of the words, reverse the letters inside each word, reverse the order of
+      the lines, turn the text upside down, or mirror it. Each mode updates live
+      as you type, so you can compare results and copy the one you need.
     </p>
     <h2>Fun and practical uses</h2>
     <ul>
@@ -55,6 +97,7 @@ const CONTENT = (
       <li>Create puzzles, quizzes and scavenger-hunt clues.</li>
       <li>Test forms and apps with backwards input to see how they cope.</li>
       <li>Flip a list so the most recent entries, logged at the bottom, come first.</li>
+      <li>Turn a name or short line upside down for a bio, caption or chat name.</li>
     </ul>
     <h2>How the reverser works under the hood</h2>
     <p>
@@ -69,10 +112,15 @@ const CONTENT = (
       whitespace, flips the letters inside each word chunk, and leaves the
       whitespace, and therefore the layout, exactly where it was. Line reversal
       splits the text at each line break and reverses the stack, so the last line
-      moves to the top while every line stays internally unchanged. All four modes
-      run in your browser and recalculate on every keystroke, so switching modes
-      lets you compare four different kinds of backwards from the same input
-      instantly.
+      moves to the top while every line stays internally unchanged. Upside down
+      mode reverses the character order and then swaps each letter for a Unicode
+      character that looks like that letter rotated 180 degrees, so "text"
+      becomes "ʇxǝʇ". Mirror mode works the same way with reflected look-alikes
+      instead, so "hello" becomes "ollɘʜ". Letters with no rotated or reflected
+      twin keep their shape and only move position, and a few rare substitutes may
+      show as boxes on older fonts. All six modes run in your browser and
+      recalculate on every keystroke, so switching modes lets you compare six
+      different kinds of backwards from the same input instantly.
     </p>
     <h2>A worked example</h2>
     <p>
@@ -84,13 +132,17 @@ const CONTENT = (
       .noon", with the letters flipped inside each word and the words left in
       place. Line mode needs more than one line to show its effect: if "alpha"
       sits on the first line and "beta" on the second, line reversal puts "beta"
-      first and "alpha" second, untouched. Notice that "noon" reads the same
-      forwards and backwards, which makes inputs containing palindromes like that
-      a quick way to check you picked the mode you intended.
+      first and "alpha" second, untouched. Upside down mode turns the same
+      sentence into "˙uoou ʇɐ ʇǝǝW", with every glyph rotated half a turn, and
+      mirror mode gives ".noon ƚɒ ƚɘɘM", with each letter reflected instead of
+      rotated. Notice that "noon" reads the same forwards and backwards, which
+      makes inputs containing palindromes like that a quick way to check you
+      picked the mode you intended.
     </p>
     <h2>Tips for getting better results</h2>
     <ul>
       <li><strong>Match the mode to the job:</strong> use line order for logs, playlists and lists, word order for playful sentence twists, and character reversal only for short strings, since long backwards prose is genuinely hard to read.</li>
+      <li><strong>Keep upside down text short:</strong> short words and names flip cleanly, while a whole paragraph upside down is hard on the eyes and a few capitals are only close look-alikes.</li>
       <li><strong>Reverse twice to decode:</strong> reversal is its own undo, so pasting reversed text back into the same mode restores the original exactly, which is how readers solve the clues and spoilers you hide.</li>
       <li><strong>Clean a list after flipping it:</strong> once line mode brings the newest entries to the top, run the result through <a href="/remove-duplicate-lines">Remove Duplicate Lines</a> if repeated entries crept in while the list was growing.</li>
       <li><strong>Test unusual characters first:</strong> if your text mixes accented letters, symbols or emoji, reverse a short sample and inspect it before you process a long passage you care about.</li>
@@ -100,7 +152,7 @@ const CONTENT = (
       <li><strong>Treating reversal as security:</strong> reversed text is not encryption, and anyone can flip it back in seconds with this same tool, so never use it to protect passwords, codes or private information.</li>
       <li><strong>Expecting punctuation to stay put:</strong> punctuation is part of the word chunk it touches, so "hello," reversed letter by letter inside the word becomes ",olleh"; remove punctuation first if you need clean flipped words.</li>
       <li><strong>Losing your layout in word order mode:</strong> that mode rejoins words with single spaces, so paragraph breaks and double spaces in the original are flattened; use each word mode when the original spacing matters.</li>
-      <li><strong>Confusing reversed with mirrored text:</strong> a true mirror image needs flipped letter shapes, which plain text cannot carry, so do not expect this output to read correctly when held up to a mirror.</li>
+      <li><strong>Mixing up the flip modes:</strong> reversed text only changes the order, upside down rotates every glyph 180 degrees, and mirror reflects each glyph left to right. The mode dropdown shows a hint for each one, so pick the effect you actually want before you copy.</li>
     </ul>
   </>
 );
@@ -115,10 +167,10 @@ export default function TextReverser() {
     <ToolLayout
       slug="text-reverser"
       path="/text-reverser"
-      title="Text Reverser: Reverse Characters or Words | ToolNest"
-      description="Reverse text by characters, word order, each word or line order. Live results, Unicode safe, free and private in your browser."
+      title="Text Reverser: Upside Down, Mirror and More | ToolNest"
+      description="Flip text upside down, mirror it or reverse it by characters, words or lines. Live results, Unicode safe, free and private in your browser."
       h1="Text Reverser"
-      intro="Reverse your text four ways: every character, the word order, the letters in each word, or the line order. Results update as you type."
+      intro="Reverse your text six ways: every character, the word order, the letters in each word, the line order, upside down, or mirrored. Results update as you type."
       faqs={FAQS}
       content={CONTENT}
     >

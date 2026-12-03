@@ -91,8 +91,8 @@ export const TOOLS = [
     path: '/text-reverser',
     name: 'Text Reverser',
     category: 'Text Tools',
-    blurb: 'Reverse characters, reverse word order, or flip every word in your text instantly.',
-    keywords: 'reverse text, backwards text, flip text',
+    blurb: 'Reverse characters, reverse word order, flip every word, or turn your text upside down or mirrored, instantly.',
+    keywords: 'reverse text, backwards text, flip text, upside down text, mirror text, flip text upside down',
   },
   {
     slug: 'word-frequency-counter',
