@@ -5,10 +5,27 @@ import CopyButton from '../../components/CopyButton.jsx';
 import { ProcessingNote, BusyLabel } from '../../components/ProcessUI.jsx';
 import { downloadBlob, loadImageFromFile } from '../../lib/files.js';
 
+const LANGUAGES = [
+  { code: 'eng', label: 'English' },
+  { code: 'spa', label: 'Spanish' },
+  { code: 'fra', label: 'French' },
+  { code: 'deu', label: 'German' },
+  { code: 'ita', label: 'Italian' },
+  { code: 'por', label: 'Portuguese' },
+  { code: 'nld', label: 'Dutch' },
+  { code: 'pol', label: 'Polish' },
+  { code: 'tur', label: 'Turkish' },
+  { code: 'rus', label: 'Russian' },
+  { code: 'ara', label: 'Arabic' },
+  { code: 'hin', label: 'Hindi' },
+  { code: 'chi_sim', label: 'Chinese (Simplified)' },
+  { code: 'jpn', label: 'Japanese' },
+];
+
 const FAQS = [
   {
     q: 'How does the text recognition work?',
-    a: 'The tool loads Tesseract, the long established open source OCR engine, compiled to WebAssembly, and runs it in a background worker in your browser. It analyses the shapes in your image, matches them against its English language data, and returns the text it finds along with word positions. The first run downloads the engine and language data (a few megabytes) from a public CDN; after that it is cached by your browser.',
+    a: 'The tool loads Tesseract, the long established open source OCR engine, compiled to WebAssembly, and runs it in a background worker in your browser. It analyses the shapes in your image, matches them against the language data for the language you picked, and returns the text it finds along with word positions. The first run downloads the engine and language data (a few megabytes) from a public CDN; after that it is cached by your browser.',
   },
   {
     q: 'Is my image uploaded for OCR?',
@@ -24,7 +41,7 @@ const FAQS = [
   },
   {
     q: 'Which languages are supported?',
-    a: 'English, which covers the vast majority of documents people run through a quick converter. Keeping one language loaded keeps the tool fast and the download small. Mixed English documents with the odd foreign name or place usually still read well.',
+    a: 'English, Spanish, French, German, Italian, Portuguese, Dutch, Polish, Turkish, Russian, Arabic, Hindi, Chinese (Simplified) and Japanese. Pick the language of the document before you extract: the engine reads far more accurately in the document\u2019s own language, because its word model nudges ambiguous shapes toward real words in that language. Each language\u2019s data downloads once from a public CDN, a few megabytes, and is cached by your browser for next time. For a mixed-language document, pick the language most of the text is written in.',
   },
 ];
 
@@ -45,11 +62,11 @@ const CONTENT = (
     </p>
     <h2>How to extract text from an image</h2>
     <p>
-      Drop a JPG, PNG or WebP image onto the box, or click to choose one, then
-      press Extract text. Drop several images at once and they are read one
+      Drop a JPG, PNG or WebP image onto the box, or click to choose one, pick
+      the language the document is written in, then press Extract text. Drop several images at once and they are read one
       after another in a batch, each with its own extracted text and download,
       plus one combined download for the whole batch. The first time you run it, the browser downloads
-      the OCR engine and English language data (a few megabytes from a public
+      the OCR engine and the language data for the language you picked (a few megabytes from a public
       CDN) and caches them for next time. A progress indicator follows the
       recognition as it works through the image. When it finishes, the text
       appears in the box below, ready to copy in one click or download as a
@@ -82,6 +99,7 @@ const CONTENT = (
     </p>
     <h2>Tips for cleaner results</h2>
     <ul>
+      <li><strong>Pick the language of the document first.</strong> The selector above the Extract button covers 14 languages. Reading in the wrong language is the single biggest cause of garbled output, because the engine's word model expects the letters and accents of the language you chose.</li>
       <li><strong>Photograph straight on, in good light.</strong> Angle and shadow are the two biggest accuracy killers; a flat, evenly lit shot reads dramatically better.</li>
       <li><strong>Crop to the text.</strong> Trim busy borders and unrelated content before running OCR, so the engine spends its effort on the words.</li>
       <li><strong>Bigger is better.</strong> If text is small in the frame, retake the photo closer rather than zooming digitally afterwards.</li>
@@ -113,7 +131,16 @@ export default function ImageToText() {
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchProgress, setBatchProgress] = useState('');
   const [batchError, setBatchError] = useState('');
+  const [lang, setLang] = useState('eng');
   const urlRef = useRef('');
+
+  const onLanguageChange = (code) => {
+    setLang(code);
+    // Results belong to the previous language, so clear them rather than
+    // showing text that was read with a different language model.
+    setText('');
+    setBatchResults([]);
+  };
 
   useEffect(() => () => {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -162,7 +189,7 @@ export default function ImageToText() {
     const results = [];
     try {
       const { createWorker } = await import('tesseract.js');
-      worker = await createWorker('eng', 1, {
+      worker = await createWorker(lang, 1, {
         logger: (m) => {
           if (m.status === 'recognizing text') {
             setPct(Math.round((m.progress || 0) * 100));
@@ -231,7 +258,7 @@ export default function ImageToText() {
     let worker = null;
     try {
       const { createWorker } = await import('tesseract.js');
-      worker = await createWorker('eng', 1, {
+      worker = await createWorker(lang, 1, {
         logger: (m) => {
           if (m.status === 'recognizing text') {
             setPct(Math.round((m.progress || 0) * 100));
@@ -265,13 +292,24 @@ export default function ImageToText() {
       slug="image-to-text"
       path="/image-to-text"
       title="Image to Text Converter Free: OCR in Your Browser | ToolNest"
-      description="Extract text from images and photos with free OCR in your browser. Copy the text or download it as a file. Images are never uploaded."
+      description="Extract text from images in English, Spanish, French, German and 10 more languages with free OCR in your browser. Images are never uploaded."
       h1="Image to Text Converter"
-      intro="Extract the text from photos, scans and screenshots with OCR that runs entirely in your browser, one image or a whole batch at once. Your image is never uploaded, which makes this safe for receipts, letters and private documents."
+      intro="Extract the text from photos, scans and screenshots with OCR that runs entirely in your browser, in 14 languages, one image or a whole batch at once. Your image is never uploaded, which makes this safe for receipts, letters and private documents."
       faqs={FAQS}
       content={CONTENT}
     >
       <FileDrop accept="image/jpeg,image/png,image/webp" multiple onFiles={onFiles} label="Drop images with printed text here, or click to choose them (batch supported)" />
+      <div className="row" style={{ marginTop: 14 }}>
+        <div className="field">
+          <label htmlFor="ocr-lang">Document language</label>
+          <select id="ocr-lang" value={lang} onChange={(e) => onLanguageChange(e.target.value)} disabled={busy || batchBusy}>
+            {LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>{l.label}</option>
+            ))}
+          </select>
+          <p className="hint">The language data downloads once, a few MB, and is cached for next time.</p>
+        </div>
+      </div>
       {error && <div className="message err">{error}</div>}
       {batchError && <div className="message err">{batchError}</div>}
 
