@@ -188,8 +188,8 @@ export const TOOLS = [
     path: '/image-resizer',
     name: 'Image Resizer',
     category: 'Image Tools',
-    blurb: 'Resize any image to exact pixel dimensions, with aspect ratio lock, scale presets, one-click social media presets and batch resize with ZIP download.',
-    keywords: 'resize image, image dimensions, shrink picture, instagram size, social media image size',
+    blurb: 'Resize any image to exact pixel dimensions, rotate it 90 degrees or flip it first, with aspect ratio lock, scale presets, one-click social media presets and batch resize with ZIP download.',
+    keywords: 'resize image, image dimensions, shrink picture, instagram size, social media image size, rotate image, flip image',
   },
   {
     slug: 'merge-pdf',

@@ -17,6 +17,31 @@ const SOCIAL_PRESETS = [
   { label: 'Pinterest pin', w: 1000, h: 1500 },
 ];
 
+// Draw an image onto a canvas with a rotation and flips applied at natural
+// size. The canvas dimensions swap when the rotation is 90 or 270 degrees,
+// so the result can be fed straight into the resize step. iLoveIMG ships
+// rotate and flip as a standalone tool; here they run in the same step as
+// the resize, in the browser, with no upload and no hourly limit.
+function orientedCanvas(img, rotation, flipH, flipV) {
+  const swap = rotation === 90 || rotation === 270;
+  const w = swap ? img.naturalHeight : img.naturalWidth;
+  const h = swap ? img.naturalWidth : img.naturalHeight;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate((rotation * Math.PI) / 180);
+  ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
+  ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+  return canvas;
+}
+
+function orientedDims(img, rotation) {
+  const swap = rotation === 90 || rotation === 270;
+  return { w: swap ? img.naturalHeight : img.naturalWidth, h: swap ? img.naturalWidth : img.naturalHeight };
+}
+
 const FAQS = [
   {
     q: 'What does "keep aspect ratio" mean?',
@@ -38,6 +63,10 @@ const FAQS = [
     q: 'Can I resize several images at once?',
     a: 'Yes. Drop several JPG, PNG or WebP images and they all resize with the same settings: with the aspect ratio lock on, every image is resized to the width you set while keeping its own proportions, and with the lock off, every image gets the exact width and height you set. Each resized image downloads on its own, or all of them together as one ZIP file.',
   },
+  {
+    q: 'Can I rotate or flip an image while resizing it?',
+    a: 'Yes. Use the rotate buttons to turn the image 90 degrees left or right, or flip it horizontally or vertically, before you resize. The turn happens first, so the width and height you set are the dimensions of the finished image. The same controls work in batch mode and turn every image in the batch the same way, so a set of sideways phone photos is fixed in one pass. Rotation and flipping never stretch the picture.',
+  },
 ];
 
 const CONTENT = (
@@ -46,6 +75,8 @@ const CONTENT = (
     <p>
       Whether a platform demands 1080 by 1080 or you just need a smaller file for a
       web page, this resizer changes an image's pixel dimensions in your browser.
+      If a photo came out sideways, rotate it 90 degrees or flip it first: the turn
+      happens before the resize, so the dimensions you set are the finished ones.
       Lock the aspect ratio to keep proportions perfect, use the percentage presets
       for quick scaling, jump straight to a social media preset (Instagram, Facebook,
       YouTube and more) for exact platform dimensions, and download the result in
@@ -76,6 +107,7 @@ const CONTENT = (
     <ul>
       <li><strong>Size for the slot, not smaller:</strong> find out how wide the image will actually be displayed and resize to that width, or to twice that width if you want it crisp on high resolution phone and laptop screens.</li>
       <li><strong>Keep the lock on for photos:</strong> portraits, products and landscapes all look wrong when stretched. Only unlock the ratio when a platform demands exact dimensions and you plan to crop rather than stretch.</li>
+      <li><strong>Fix sideways photos before resizing:</strong> a photo shot with the phone turned comes out rotated, and resizing it first locks in the wrong shape. Turn it 90 degrees with the rotate buttons, then set the dimensions, so the width and height you type are the finished ones.</li>
       <li><strong>Resize in one step:</strong> going from 4000 to 2000 and later to 1000 softens the image twice. Work from the original and resize directly to the final size each time.</li>
       <li><strong>Do your cropping first:</strong> trim away unwanted edges in your photo app before resizing, so the pixels you keep are the ones that matter.</li>
       <li><strong>Pair resizing with compression:</strong> resizing cuts the pixel count, and a light pass through the <a href="/image-compressor">Image Compressor</a>{' '} afterwards cuts the storage cost of what remains.</li>
@@ -117,6 +149,12 @@ export default function ImageResizer() {
   const [batchWidth, setBatchWidth] = useState(1200);
   const [batchHeight, setBatchHeight] = useState(1200);
   const [batchLock, setBatchLock] = useState(true);
+  const [rotation, setRotationState] = useState(0); // 0, 90, 180, 270
+  const [flipH, setFlipH] = useState(false);
+  const [flipV, setFlipV] = useState(false);
+  const [batchRotation, setBatchRotationState] = useState(0);
+  const [batchFlipH, setBatchFlipH] = useState(false);
+  const [batchFlipV, setBatchFlipV] = useState(false);
   const urlRef = useRef('');
   const batchUrlsRef = useRef([]);
 
@@ -131,6 +169,43 @@ export default function ImageResizer() {
     setBatch([]);
     setOutputs([]);
     setProgress('');
+  };
+
+  // Changing the rotation swaps the width and height when the turn moves
+  // between a straight and a sideways orientation, so the numbers in the
+  // fields always describe the finished image.
+  const setRotation = (next) => {
+    const wasSwap = rotation === 90 || rotation === 270;
+    const isSwap = next === 90 || next === 270;
+    if (wasSwap !== isSwap) {
+      setWidth(height);
+      setHeight(width);
+    }
+    setRotationState(next);
+  };
+  const rotateLeft = () => setRotation((rotation + 270) % 360);
+  const rotateRight = () => setRotation((rotation + 90) % 360);
+  const resetTurn = () => {
+    setRotation(0);
+    setFlipH(false);
+    setFlipV(false);
+  };
+  const setBatchRotation = (next) => {
+    setBatchRotationState(next);
+    setOutputs([]);
+  };
+  const resetBatchTurn = () => {
+    setBatchRotationState(0);
+    setBatchFlipH(false);
+    setBatchFlipV(false);
+    setOutputs([]);
+  };
+  const turnLabel = (rot, h, v) => {
+    const parts = [];
+    if (rot) parts.push(`rotated ${rot} degrees`);
+    if (h) parts.push('flipped horizontally');
+    if (v) parts.push('flipped vertically');
+    return parts.join(', ');
   };
 
   const onFiles = async (files) => {
@@ -176,6 +251,9 @@ export default function ImageResizer() {
       setImg(el);
       setWidth(el.naturalWidth);
       setHeight(el.naturalHeight);
+      setRotationState(0);
+      setFlipH(false);
+      setFlipV(false);
     } catch (e) {
       setError(e.message);
     }
@@ -184,17 +262,24 @@ export default function ImageResizer() {
   const onWidth = (v) => {
     const w = Math.max(1, parseInt(v, 10) || 0);
     setWidth(w);
-    if (lock && img && w) setHeight(Math.max(1, Math.round((w * img.naturalHeight) / img.naturalWidth)));
+    if (lock && img && w) {
+      const eff = orientedDims(img, rotation);
+      setHeight(Math.max(1, Math.round((w * eff.h) / eff.w)));
+    }
   };
   const onHeight = (v) => {
     const h = Math.max(1, parseInt(v, 10) || 0);
     setHeight(h);
-    if (lock && img && h) setWidth(Math.max(1, Math.round((h * img.naturalWidth) / img.naturalHeight)));
+    if (lock && img && h) {
+      const eff = orientedDims(img, rotation);
+      setWidth(Math.max(1, Math.round((h * eff.w) / eff.h)));
+    }
   };
   const applyPreset = (pct) => {
     if (!img) return;
-    setWidth(Math.max(1, Math.round((img.naturalWidth * pct) / 100)));
-    setHeight(Math.max(1, Math.round((img.naturalHeight * pct) / 100)));
+    const eff = orientedDims(img, rotation);
+    setWidth(Math.max(1, Math.round((eff.w * pct) / 100)));
+    setHeight(Math.max(1, Math.round((eff.h * pct) / 100)));
   };
   const applySocialPreset = (w, h) => {
     if (!img) return;
@@ -210,7 +295,8 @@ export default function ImageResizer() {
     setBusy(true);
     setError('');
     try {
-      const canvas = imageToCanvas(img, width, height);
+      const source = orientedCanvas(img, rotation, flipH, flipV);
+      const canvas = imageToCanvas(source, width, height);
       const type = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ? file.type : 'image/png';
       const blob = await canvasToBlob(canvas, type, 0.92);
       await holdAtLeast(started);
@@ -245,11 +331,12 @@ export default function ImageResizer() {
         const entry = batch[i];
         setProgress(`Resizing image ${i + 1} of ${batch.length}: ${entry.file.name}`);
         try {
+          const source = orientedCanvas(entry.img, batchRotation, batchFlipH, batchFlipV);
           const w = Math.max(1, Math.round(batchWidth));
           const h = batchLock
-            ? Math.max(1, Math.round((w * entry.img.naturalHeight) / entry.img.naturalWidth))
+            ? Math.max(1, Math.round((w * source.height) / source.width))
             : Math.max(1, Math.round(batchHeight));
-          const canvas = imageToCanvas(entry.img, w, h);
+          const canvas = imageToCanvas(source, w, h);
           const type = ['image/jpeg', 'image/png', 'image/webp'].includes(entry.file.type) ? entry.file.type : 'image/png';
           const blob = await canvasToBlob(canvas, type, 0.92);
           const url = URL.createObjectURL(blob);
@@ -285,10 +372,10 @@ export default function ImageResizer() {
     <ToolLayout
       slug="image-resizer"
       path="/image-resizer"
-      title="Image Resizer: Resize Images by Pixels Online | ToolNest"
-      description="Resize JPG, PNG and WebP images to exact pixels with aspect ratio lock and scale presets. In your browser, no upload, instant download."
+      title="Image Resizer: Rotate, Flip and Resize Images | ToolNest"
+      description="Resize, rotate or flip JPG, PNG and WebP images to exact pixels, with aspect ratio lock and scale presets. In your browser, no upload."
       h1="Image Resizer"
-      intro="Resize any image to exact pixel dimensions, with an aspect ratio lock so nothing gets stretched, plus one-click scale and social media presets. Drop several images at once and they resize with the same settings, with one ZIP download for the batch. All in your browser, nothing uploaded."
+      intro="Resize any image to exact pixel dimensions, rotate it 90 degrees or flip it first if it came out sideways, with an aspect ratio lock so nothing gets stretched, plus one-click scale and social media presets. Drop several images at once and they resize with the same settings, with one ZIP download for the batch. All in your browser, nothing uploaded."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -334,13 +421,30 @@ export default function ImageResizer() {
               ))}
             </div>
           </div>
+          <div className="field">
+            <label>Rotate and flip</label>
+            <div className="btn-row" style={{ marginTop: 0 }}>
+              <button type="button" className="btn ghost" onClick={rotateLeft}>Rotate left 90°</button>
+              <button type="button" className="btn ghost" onClick={rotateRight}>Rotate right 90°</button>
+              <button type="button" className="btn ghost" onClick={() => setFlipH(!flipH)}>{flipH ? 'Undo horizontal flip' : 'Flip horizontal'}</button>
+              <button type="button" className="btn ghost" onClick={() => setFlipV(!flipV)}>{flipV ? 'Undo vertical flip' : 'Flip vertical'}</button>
+              {(rotation !== 0 || flipH || flipV) && (
+                <button type="button" className="btn ghost" onClick={resetTurn}>Reset rotation</button>
+              )}
+            </div>
+            {(rotation !== 0 || flipH || flipV) && (
+              <p className="hint" style={{ marginTop: 6 }}>
+                Applied before resizing: {turnLabel(rotation, flipH, flipV)}. The width and height above are the finished dimensions.
+              </p>
+            )}
+          </div>
           <div className="btn-row">
             <button type="button" className="btn" onClick={resize} disabled={busy}>{busy ? <BusyLabel label="Resizing your image..." /> : 'Resize image'}</button>
           </div>
           {busy && <ProcessingNote label="Resizing your image..." />}
           {result && !busy && (
             <SuccessDownload
-              message={`Your image has been resized to ${result.w} × ${result.h} pixels (${formatBytes(result.blob.size)}). Click Download to save it.`}
+              message={`Your image has been resized to ${result.w} × ${result.h} pixels (${formatBytes(result.blob.size)})${turnLabel(rotation, flipH, flipV) ? `, ${turnLabel(rotation, flipH, flipV)}` : ''}. Click Download to save it.`}
               buttonLabel="Download resized image"
               onDownload={() => downloadBlob(result.blob, swapExt(file.name, result.ext))}
             />
@@ -383,6 +487,23 @@ export default function ImageResizer() {
                 </button>
               ))}
             </div>
+          </div>
+          <div className="field">
+            <label>Rotate and flip (applies to every image)</label>
+            <div className="btn-row" style={{ marginTop: 0 }}>
+              <button type="button" className="btn ghost" onClick={() => setBatchRotation((batchRotation + 270) % 360)}>Rotate left 90°</button>
+              <button type="button" className="btn ghost" onClick={() => setBatchRotation((batchRotation + 90) % 360)}>Rotate right 90°</button>
+              <button type="button" className="btn ghost" onClick={() => { setBatchFlipH(!batchFlipH); setOutputs([]); }}>{batchFlipH ? 'Undo horizontal flip' : 'Flip horizontal'}</button>
+              <button type="button" className="btn ghost" onClick={() => { setBatchFlipV(!batchFlipV); setOutputs([]); }}>{batchFlipV ? 'Undo vertical flip' : 'Flip vertical'}</button>
+              {(batchRotation !== 0 || batchFlipH || batchFlipV) && (
+                <button type="button" className="btn ghost" onClick={resetBatchTurn}>Reset rotation</button>
+              )}
+            </div>
+            {(batchRotation !== 0 || batchFlipH || batchFlipV) && (
+              <p className="hint" style={{ marginTop: 6 }}>
+                Applied to every image before resizing: {turnLabel(batchRotation, batchFlipH, batchFlipV)}.
+              </p>
+            )}
           </div>
           <div className="btn-row">
             <button type="button" className="btn" onClick={resizeAll} disabled={busy}>{busy ? <BusyLabel label="Resizing your images..." /> : `Resize ${batch.length} images`}</button>
