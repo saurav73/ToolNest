@@ -327,8 +327,8 @@ export const TOOLS = [
     path: '/regex-tester',
     name: 'Regex Tester',
     category: 'Developer Tools',
-    blurb: 'Test regular expressions live against your own text, with matches highlighted, groups listed, clear errors and a live find-and-replace preview.',
-    keywords: 'regex tester, test regex online, regular expression tester',
+    blurb: 'Test regular expressions live against your own text, with matches highlighted, groups listed, clear errors, a live find-and-replace preview and a click-to-insert quick reference.',
+    keywords: 'regex tester, test regex online, regular expression tester, regex cheat sheet',
   },
   {
     slug: 'hash-generator',

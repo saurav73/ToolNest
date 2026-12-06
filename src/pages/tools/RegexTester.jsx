@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import ToolLayout from '../../components/ToolLayout.jsx';
 import CopyButton from '../../components/CopyButton.jsx';
 
@@ -9,6 +9,64 @@ const PRESETS = [
   { label: 'Date (YYYY-MM-DD)', pattern: '\\d{4}-\\d{2}-\\d{2}', flags: '' },
   { label: 'Hex color', pattern: '#(?:[0-9a-fA-F]{3}){1,2}\\b', flags: '' },
   { label: 'IPv4', pattern: '\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b', flags: '' },
+];
+
+const QUICK_REF = [
+  {
+    group: 'Characters',
+    rows: [
+      { token: '.', desc: 'Any character except a line break' },
+      { token: '\\d', desc: 'Any digit (0 to 9)' },
+      { token: '\\D', desc: 'Any character that is not a digit' },
+      { token: '\\w', desc: 'A word character: letter, digit or underscore' },
+      { token: '\\W', desc: 'Any character that is not a word character' },
+      { token: '\\s', desc: 'A whitespace character: space, tab or line break' },
+      { token: '\\S', desc: 'Any character that is not whitespace' },
+      { token: '[abc]', desc: 'One of a, b or c' },
+      { token: '[^abc]', desc: 'Any character except a, b or c' },
+      { token: '[a-z]', desc: 'A lowercase letter from a to z' },
+      { token: '\\b', desc: 'A word boundary' },
+      { token: '\\B', desc: 'Not a word boundary' },
+    ],
+  },
+  {
+    group: 'Quantifiers',
+    rows: [
+      { token: '*', desc: 'Zero or more of the previous token' },
+      { token: '+', desc: 'One or more of the previous token' },
+      { token: '?', desc: 'Zero or one of the previous token' },
+      { token: '{n}', desc: 'Exactly n of the previous token' },
+      { token: '{n,}', desc: 'n or more of the previous token' },
+      { token: '{n,m}', desc: 'Between n and m of the previous token' },
+      { token: '*?', desc: 'Zero or more, lazy: takes as little as possible' },
+      { token: '+?', desc: 'One or more, lazy' },
+    ],
+  },
+  {
+    group: 'Anchors and groups',
+    rows: [
+      { token: '^', desc: 'Start of the string, or of a line with the m flag' },
+      { token: '$', desc: 'End of the string, or of a line with the m flag' },
+      { token: '(...)', desc: 'Capture group, numbered from 1' },
+      { token: '(?:...)', desc: 'Group without capturing' },
+      { token: '(?<name>...)', desc: 'Named capture group, use $<name> in the replacement' },
+      { token: 'a|b', desc: 'Either a or b' },
+      { token: '(?=...)', desc: 'Followed by, without using it up' },
+      { token: '(?!...)', desc: 'Not followed by' },
+      { token: '(?<=...)', desc: 'Preceded by, without using it up' },
+      { token: '(?<!...)', desc: 'Not preceded by' },
+    ],
+  },
+  {
+    group: 'Escapes',
+    rows: [
+      { token: '\\.', desc: 'A literal dot' },
+      { token: '\\\\', desc: 'A literal backslash' },
+      { token: '\\n', desc: 'A line break' },
+      { token: '\\t', desc: 'A tab' },
+      { token: '\\p{L}', desc: 'A Unicode letter (needs the u flag)' },
+    ],
+  },
 ];
 
 const FAQS = [
@@ -29,6 +87,10 @@ const FAQS = [
     a: 'No. The pattern runs in your browser with the built-in JavaScript engine, which is the same engine most websites use. Nothing you type or paste leaves your device, so you can safely test patterns against log lines, private data samples and production-like text.',
   },
   {
+    q: 'Is there a quick reference for regex tokens?',
+    a: 'Yes. The quick reference below the results lists the tokens this tester supports, grouped into characters, quantifiers, anchors and groups, and escapes. Click any token to insert it into the pattern box at the cursor, so you can build a pattern without typing every backslash by hand.',
+  },
+  {
     q: 'Can I replace matches, not just find them?',
     a: 'Yes. Type a replacement in the replacement box and the replaced text updates live below it. Use $1, $2 and so on to reuse capture groups, $& for the whole match, and $$ for a literal dollar sign. Every match in the text is replaced, so you can preview a find-and-replace before running it in your editor or script.',
   },
@@ -45,12 +107,16 @@ const CONTENT = (
       pattern in seconds instead of switching between your editor and a console.
       When the pattern is right, the replacement box previews a find-and-replace
       on the same text, so you can check the result before running it for real.
+      If you are stuck on a token, the quick reference below the results lists
+      every token this tester supports, and clicking one inserts it into the
+      pattern box at the cursor.
     </p>
     <h2>How to use the regex tester</h2>
     <ul>
       <li><strong>Write the pattern without slashes:</strong> enter the pattern itself, such as \d+ or [A-Z][a-z]+, and choose flags separately. The tool builds the expression for you.</li>
       <li><strong>Watch the highlights:</strong> each match is marked in your sample text, so you can see at a glance whether the pattern grabs too much, too little, or the wrong part entirely.</li>
       <li><strong>Check the groups:</strong> if your pattern uses parentheses, every group is listed per match. A group that is empty or holds the wrong slice is the most common regex bug, and it shows up here first.</li>
+      <li><strong>Use the quick reference:</strong> the table below the results lists every token, from \d and \w to lookaheads and named groups. Click a token to insert it into the pattern box at the cursor, then edit the placeholder parts to fit your text.</li>
       <li><strong>Start from a preset:</strong> the buttons above load common patterns for email addresses, URLs, phone numbers, dates, hex colors and IP addresses. Use them as-is or edit them to fit your format.</li>
       <li><strong>Preview a replacement:</strong> type a replacement such as $1-$2 to reorder capture groups, and check the replaced text below. $& inserts the whole match and $$ inserts a literal dollar sign.</li>
     </ul>
@@ -80,6 +146,20 @@ export default function RegexTester() {
   const [flags, setFlags] = useState({ g: true, i: true, m: false, s: false, u: false });
   const [text, setText] = useState('Contact us at hello@example.com or support@toolnest.example.org for help.');
   const [replacement, setReplacement] = useState('');
+  const patternRef = useRef(null);
+
+  const insertToken = (token) => {
+    const input = patternRef.current;
+    const start = input && input.selectionStart !== null ? input.selectionStart : pattern.length;
+    const end = input && input.selectionEnd !== null ? input.selectionEnd : pattern.length;
+    setPattern(pattern.slice(0, start) + token + pattern.slice(end));
+    requestAnimationFrame(() => {
+      if (input) {
+        input.focus();
+        input.setSelectionRange(start + token.length, start + token.length);
+      }
+    });
+  };
 
   const toggleFlag = (key) => setFlags((f) => ({ ...f, [key]: !f[key] }));
 
@@ -145,15 +225,15 @@ export default function RegexTester() {
       slug="regex-tester"
       path="/regex-tester"
       title="Regex Tester Online: Test Patterns Live Free | ToolNest"
-      description="Test regex live: matches, groups, errors and find-and-replace with $1 group refs. Free, private, runs in your browser."
+      description="Test regex live with a quick reference: matches, groups, errors and find-and-replace with $1 group refs. Free, private, in your browser."
       h1="Regex Tester"
-      intro="Test regular expressions live against your own text, with every match highlighted, capture groups listed, clear errors when a pattern is invalid, and a live find-and-replace preview."
+      intro="Test regular expressions live against your own text, with every match highlighted, capture groups listed, clear errors when a pattern is invalid, a live find-and-replace preview, and a quick reference that inserts tokens into your pattern with one click."
       faqs={FAQS}
       content={CONTENT}
     >
       <div className="field">
         <label htmlFor="rx-pattern">Regular expression (without / slashes)</label>
-        <input id="rx-pattern" type="text" value={pattern} onChange={(e) => setPattern(e.target.value)} spellCheck={false} />
+        <input id="rx-pattern" ref={patternRef} type="text" value={pattern} onChange={(e) => setPattern(e.target.value)} spellCheck={false} />
       </div>
       <div className="checks" style={{ marginBottom: 6 }}>
         {Object.keys(flags).map((k) => (
@@ -217,6 +297,28 @@ export default function RegexTester() {
           <CopyButton text={result.matches.map((m) => m.full).join('\n')} label="Copy all matches" className="btn secondary" />
         </div>
       )}
+      <div className="field">
+        <label>Quick reference (click a token to insert it into the pattern)</label>
+        {QUICK_REF.map((section) => (
+          <div key={section.group} className="table-wrap">
+            <h3 style={{ marginBottom: 4 }}>{section.group}</h3>
+            <table>
+              <tbody>
+                {section.rows.map((row) => (
+                  <tr key={row.token}>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <button type="button" className="btn secondary" style={{ padding: '4px 10px', minHeight: 0 }} onClick={() => insertToken(row.token)}>
+                        <code>{row.token}</code>
+                      </button>
+                    </td>
+                    <td>{row.desc}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
     </ToolLayout>
   );
 }
