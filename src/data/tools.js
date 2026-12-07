@@ -75,8 +75,8 @@ export const TOOLS = [
     path: '/remove-duplicate-lines',
     name: 'Remove Duplicate Lines',
     category: 'Text Tools',
-    blurb: 'Delete repeated lines from a list, then sort A to Z or reverse the lines in one click.',
-    keywords: 'remove duplicates, dedupe list, sort lines',
+    blurb: 'Delete repeated lines from a list, list only the repeats, show lines that appear once, or count how often each line appears, then sort A to Z or reverse.',
+    keywords: 'remove duplicates, dedupe list, sort lines, count duplicate lines, show only duplicates, find repeated lines',
   },
   {
     slug: 'slug-generator',
