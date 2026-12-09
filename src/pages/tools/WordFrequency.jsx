@@ -17,6 +17,10 @@ const FAQS = [
     a: 'Words are matched case-insensitively as runs of letters and digits, with apostrophes kept inside words like "don\'t". "Apple", "apple" and "APPLE" all count toward the same word. Numbers count as words too, which matters for data-heavy text.',
   },
   {
+    q: 'Can I count repeated phrases, not just single words?',
+    a: 'Yes. Set Count to 2-word phrases or 3-word phrases and the table ranks every repeated pair or triple instead, which is how you spot stock expressions and repeated topic phrases. Phrases never cross a sentence ending or a line break, and with common words hidden, phrases that start or end with a common word are hidden too.',
+  },
+  {
     q: 'Can I export the results?',
     a: 'Yes. The Copy table button copies the visible rows as tab-separated text you can paste straight into a spreadsheet, where each word, count and percentage lands in its own column. The Download CSV button saves the full filtered table as a .csv file, including rows below the visible top 25, 50 or 100 limit, and it opens directly in Excel, Google Sheets or Numbers.',
   },
@@ -27,9 +31,10 @@ const CONTENT = (
     <h2>See exactly which words you use, and how often</h2>
     <p>
       Paste any text and this counter tallies every distinct word, sorted from most
-      to least frequent, with each word's share of the total. Filter the view to
-      your top 25, 50 or 100 words, hide common stopwords, or search the table for
-      one specific term to see how often it really appears.
+      to least frequent, with each word's share of the total. Switch Count to
+      2-word or 3-word phrases to rank repeated expressions instead. Filter the
+      view to your top 25, 50 or 100 rows, hide common stopwords, or search the
+      table for one specific term to see how often it really appears.
     </p>
     <h2>What the numbers tell you</h2>
     <ul>
@@ -56,7 +61,13 @@ const CONTENT = (
       searching for "photo" surfaces both "photo" and "photos", making it simple to
       add up a word and its plural. Finally, the top 25, 50 and 100 controls just
       slice the finished, sorted table, so changing the view never changes the
-      underlying counts.
+      underlying counts. In phrase mode the counter slides a two or three word
+      window along the text one word at a time and tallies each pair or triple,
+      but the window stops at sentence endings and line breaks, so the last word
+      of one sentence is never glued to the first word of the next. Phrase
+      percentages are shares of all phrases counted, and hiding common words
+      hides phrases that start or end with one, while a common word in the
+      middle of a three word phrase stays.
     </p>
     <h2>A worked example</h2>
     <p>
@@ -79,6 +90,7 @@ const CONTENT = (
       <li><strong>Analyze section by section:</strong> running a whole book chapter at once hides local habits, while pasting one section at a time shows exactly where a pet word clusters.</li>
       <li><strong>Search for word families:</strong> use the search box to group a word with its other forms, such as "write", "writes" and "writing", because the table counts each form as its own row.</li>
       <li><strong>Compare drafts in a spreadsheet:</strong> download the table as CSV before and after editing and place the versions side by side to see whether you really reduced the words you were overusing.</li>
+      <li><strong>Check phrases for stock expressions:</strong> switch to 2-word phrases and look for pairs you lean on, such as "very important" or "in order", which single word counts spread across two ordinary looking rows.</li>
       <li><strong>Turn common words back on for style checks:</strong> with stopwords visible you can spot habits like overusing "very" or starting sentences with "and", which the filtered view is designed to hide.</li>
     </ul>
     <h2>Common mistakes to avoid</h2>
@@ -96,16 +108,35 @@ export default function WordFrequency() {
   const [hideCommon, setHideCommon] = useState(true);
   const [limit, setLimit] = useState(50);
   const [filter, setFilter] = useState('');
+  const [phraseLength, setPhraseLength] = useState(1);
 
   const data = useMemo(() => {
     const tokens = tokenizeWords(text);
-    const counts = wordCounts(tokens);
+    // Phrase mode slides a window within each sentence or line, so phrases
+    // never glue the end of one sentence to the start of the next.
+    const grams = [];
+    if (phraseLength === 1) {
+      grams.push(...tokens);
+    } else {
+      for (const segment of text.split(/[.!?;\n]+/)) {
+        const segTokens = tokenizeWords(segment);
+        for (let i = 0; i + phraseLength <= segTokens.length; i++) {
+          grams.push(segTokens.slice(i, i + phraseLength).join(' '));
+        }
+      }
+    }
+    const counts = wordCounts(grams);
     let rows = [...counts.entries()].map(([word, count]) => ({
       word,
       count,
-      pct: tokens.length ? (count / tokens.length) * 100 : 0,
+      pct: grams.length ? (count / grams.length) * 100 : 0,
     }));
-    if (hideCommon) rows = rows.filter((r) => !STOPWORDS.has(r.word));
+    if (hideCommon) {
+      rows = rows.filter((r) => {
+        const parts = r.word.split(' ');
+        return !STOPWORDS.has(parts[0]) && !STOPWORDS.has(parts[parts.length - 1]);
+      });
+    }
     rows.sort((a, b) => b.count - a.count || a.word.localeCompare(b.word));
     if (filter.trim()) {
       const f = filter.trim().toLowerCase();
@@ -117,13 +148,13 @@ export default function WordFrequency() {
       rows,
       shown: rows.slice(0, limit),
     };
-  }, [text, hideCommon, limit, filter]);
+  }, [text, hideCommon, limit, filter, phraseLength]);
 
   const tableText = data.shown.map((r) => `${r.word}\t${r.count}\t${r.pct.toFixed(1)}%`).join('\n');
 
   const downloadCsv = () => {
     const escapeCsv = (v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
-    const lines = ['Word,Count,Share of text (%)', ...data.rows.map((r) => `${escapeCsv(r.word)},${r.count},${r.pct.toFixed(1)}`)];
+    const lines = [`${phraseLength === 1 ? 'Word' : 'Phrase'},Count,Share (%)`, ...data.rows.map((r) => `${escapeCsv(r.word)},${r.count},${r.pct.toFixed(1)}`)];
     const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -138,9 +169,9 @@ export default function WordFrequency() {
       slug="word-frequency-counter"
       path="/word-frequency-counter"
       title="Word Frequency Counter: Count Every Word | ToolNest"
-      description="Count how often each word appears in your text with a sorted, searchable frequency table. Hide common words, download the results as CSV."
+      description="Count how often each word or phrase appears, with a sorted frequency table. Hide common words and download results as CSV."
       h1="Word Frequency Counter"
-      intro="Count every word in your text and see the results in a sorted frequency table with counts and percentages. Filter, search, copy the table or download it as CSV."
+      intro="Count every word, or every 2-word and 3-word phrase, and see the results in a sorted frequency table with counts and percentages. Filter, search, copy or download as CSV."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -153,21 +184,29 @@ export default function WordFrequency() {
       />
       <div className="stat-grid">
         <div className="stat"><div className="num">{data.total}</div><div className="lbl">Total words</div></div>
-        <div className="stat"><div className="num">{data.unique}</div><div className="lbl">Unique words</div></div>
-        <div className="stat"><div className="num">{data.rows.length}</div><div className="lbl">Words in table</div></div>
+        <div className="stat"><div className="num">{data.unique}</div><div className="lbl">{phraseLength === 1 ? 'Unique words' : 'Unique phrases'}</div></div>
+        <div className="stat"><div className="num">{data.rows.length}</div><div className="lbl">{phraseLength === 1 ? 'Words in table' : 'Phrases in table'}</div></div>
       </div>
       <div className="row" style={{ marginTop: 14, alignItems: 'end' }}>
         <div className="field">
           <label htmlFor="freq-filter">Search the table</label>
-          <input id="freq-filter" type="text" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter by word..." />
+          <input id="freq-filter" type="text" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter the table..." />
+        </div>
+        <div className="field">
+          <label htmlFor="freq-phrase">Count</label>
+          <select id="freq-phrase" value={phraseLength} onChange={(e) => setPhraseLength(Number(e.target.value))}>
+            <option value={1}>Single words</option>
+            <option value={2}>2-word phrases</option>
+            <option value={3}>3-word phrases</option>
+          </select>
         </div>
         <div className="field">
           <label htmlFor="freq-limit">Show top</label>
           <select id="freq-limit" value={limit} onChange={(e) => setLimit(Number(e.target.value))}>
-            <option value={25}>25 words</option>
-            <option value={50}>50 words</option>
-            <option value={100}>100 words</option>
-            <option value={100000}>All words</option>
+            <option value={25}>25 rows</option>
+            <option value={50}>50 rows</option>
+            <option value={100}>100 rows</option>
+            <option value={100000}>All rows</option>
           </select>
         </div>
         <div className="field">
@@ -182,7 +221,7 @@ export default function WordFrequency() {
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th>Word</th><th className="num">Count</th><th className="num">Share of text</th></tr>
+              <tr><th>{phraseLength === 1 ? 'Word' : 'Phrase'}</th><th className="num">Count</th><th className="num">Share</th></tr>
             </thead>
             <tbody>
               {data.shown.map((r) => (
