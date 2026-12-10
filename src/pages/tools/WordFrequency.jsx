@@ -21,6 +21,10 @@ const FAQS = [
     a: 'Yes. Set Count to 2-word phrases or 3-word phrases and the table ranks every repeated pair or triple instead, which is how you spot stock expressions and repeated topic phrases. Phrases never cross a sentence ending or a line break, and with common words hidden, phrases that start or end with a common word are hidden too.',
   },
   {
+    q: 'Can I filter by word length, count or my own ignore list?',
+    a: 'Yes. Min length hides words shorter than the length you set, Min count hides words or phrases that appear fewer times than that, and Also ignore these words hides any word you list, separated by commas, spaces or new lines. In phrase mode, a phrase is hidden if any word in it is on your ignore list or shorter than Min length. Percentages still show each row as a share of the full text.',
+  },
+  {
     q: 'Can I export the results?',
     a: 'Yes. The Copy table button copies the visible rows as tab-separated text you can paste straight into a spreadsheet, where each word, count and percentage lands in its own column. The Download CSV button saves the full filtered table as a .csv file, including rows below the visible top 25, 50 or 100 limit, and it opens directly in Excel, Google Sheets or Numbers.',
   },
@@ -33,7 +37,8 @@ const CONTENT = (
       Paste any text and this counter tallies every distinct word, sorted from most
       to least frequent, with each word's share of the total. Switch Count to
       2-word or 3-word phrases to rank repeated expressions instead. Filter the
-      view to your top 25, 50 or 100 rows, hide common stopwords, or search the
+      view to your top 25, 50 or 100 rows, hide common stopwords, set a minimum
+      word length or count, add your own ignore words, or search the
       table for one specific term to see how often it really appears.
     </p>
     <h2>What the numbers tell you</h2>
@@ -67,7 +72,9 @@ const CONTENT = (
       of one sentence is never glued to the first word of the next. Phrase
       percentages are shares of all phrases counted, and hiding common words
       hides phrases that start or end with one, while a common word in the
-      middle of a three word phrase stays.
+      middle of a three word phrase stays. Min length, Min count and your own
+      ignore list only hide rows from the finished table, so they never change
+      the counts or percentages of the rows that remain.
     </p>
     <h2>A worked example</h2>
     <p>
@@ -109,6 +116,9 @@ export default function WordFrequency() {
   const [limit, setLimit] = useState(50);
   const [filter, setFilter] = useState('');
   const [phraseLength, setPhraseLength] = useState(1);
+  const [minLength, setMinLength] = useState(1);
+  const [minCount, setMinCount] = useState(1);
+  const [ignoreText, setIgnoreText] = useState('');
 
   const data = useMemo(() => {
     const tokens = tokenizeWords(text);
@@ -137,6 +147,14 @@ export default function WordFrequency() {
         return !STOPWORDS.has(parts[0]) && !STOPWORDS.has(parts[parts.length - 1]);
       });
     }
+    const ignore = new Set(ignoreText.toLowerCase().split(/[,;\s]+/).filter(Boolean));
+    if (minLength > 1 || minCount > 1 || ignore.size > 0) {
+      rows = rows.filter((r) => {
+        if (r.count < minCount) return false;
+        const parts = r.word.split(' ');
+        return parts.every((w) => w.length >= minLength && !ignore.has(w));
+      });
+    }
     rows.sort((a, b) => b.count - a.count || a.word.localeCompare(b.word));
     if (filter.trim()) {
       const f = filter.trim().toLowerCase();
@@ -148,7 +166,7 @@ export default function WordFrequency() {
       rows,
       shown: rows.slice(0, limit),
     };
-  }, [text, hideCommon, limit, filter, phraseLength]);
+  }, [text, hideCommon, limit, filter, phraseLength, minLength, minCount, ignoreText]);
 
   const tableText = data.shown.map((r) => `${r.word}\t${r.count}\t${r.pct.toFixed(1)}%`).join('\n');
 
@@ -169,9 +187,9 @@ export default function WordFrequency() {
       slug="word-frequency-counter"
       path="/word-frequency-counter"
       title="Word Frequency Counter: Count Every Word | ToolNest"
-      description="Count how often each word or phrase appears, with a sorted frequency table. Hide common words and download results as CSV."
+      description="Count how often each word or phrase appears. Filter by length or count, ignore your own words, and download the table as CSV."
       h1="Word Frequency Counter"
-      intro="Count every word, or every 2-word and 3-word phrase, and see the results in a sorted frequency table with counts and percentages. Filter, search, copy or download as CSV."
+      intro="Count every word, or every 2-word and 3-word phrase, and see the results in a sorted frequency table. Filter by length or count, ignore your own words, search, copy or download as CSV."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -210,10 +228,25 @@ export default function WordFrequency() {
           </select>
         </div>
         <div className="field">
+          <label htmlFor="freq-min-length">Min length</label>
+          <input id="freq-min-length" type="number" min="1" max="20" value={minLength} onChange={(e) => setMinLength(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} />
+        </div>
+        <div className="field">
+          <label htmlFor="freq-min-count">Min count</label>
+          <input id="freq-min-count" type="number" min="1" max="1000" value={minCount} onChange={(e) => setMinCount(Math.max(1, Math.min(1000, Number(e.target.value) || 1)))} />
+        </div>
+        <div className="field">
           <label>Options</label>
           <div className="checks">
             <label><input type="checkbox" checked={hideCommon} onChange={(e) => setHideCommon(e.target.checked)} /> Hide common words (the, and, of...)</label>
           </div>
+        </div>
+      </div>
+
+      <div className="row" style={{ marginTop: 10 }}>
+        <div className="field" style={{ flex: 1 }}>
+          <label htmlFor="freq-ignore">Also ignore these words</label>
+          <input id="freq-ignore" type="text" value={ignoreText} onChange={(e) => setIgnoreText(e.target.value)} placeholder="For example: brand, product, name" />
         </div>
       </div>
 
@@ -235,7 +268,7 @@ export default function WordFrequency() {
           </table>
         </div>
       ) : (
-        <p className="hint" style={{ marginTop: 14 }}>Your frequency table will appear here once you add some text.</p>
+        <p className="hint" style={{ marginTop: 14 }}>{text ? 'No words match the current filters. Lower Min length or Min count, or clear the ignore list.' : 'Your frequency table will appear here once you add some text.'}</p>
       )}
 
       <div className="btn-row">

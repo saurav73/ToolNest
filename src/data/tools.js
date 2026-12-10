@@ -99,8 +99,8 @@ export const TOOLS = [
     path: '/word-frequency-counter',
     name: 'Word Frequency Counter',
     category: 'Text Tools',
-    blurb: 'Count how often every word or repeated phrase appears in your text and browse the results in a sorted table, then download the table as CSV.',
-    keywords: 'word frequency, phrase frequency, word usage count, text analysis, export word frequency csv',
+    blurb: 'Count how often every word or repeated phrase appears, filter by minimum length or count, ignore your own words, and download the table as CSV.',
+    keywords: 'word frequency, phrase frequency, word usage count, text analysis, export word frequency csv, ignore words word frequency',
   },
   {
     slug: 'text-to-speech',
