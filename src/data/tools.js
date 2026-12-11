@@ -51,8 +51,8 @@ export const TOOLS = [
     path: '/json-formatter',
     name: 'JSON Formatter',
     category: 'Developer Tools',
-    blurb: 'Format, minify and validate JSON with clear error messages that point at the exact problem, plus optional A to Z key sorting for clean diffs.',
-    keywords: 'json format, json validator, json beautifier, minify json',
+    blurb: 'Format, minify and validate JSON with clear error messages that point at the exact problem, convert an array of objects to CSV, plus optional A to Z key sorting for clean diffs.',
+    keywords: 'json format, json validator, json beautifier, minify json, json to csv, convert json to csv',
   },
   {
     slug: 'base64-encoder-decoder',

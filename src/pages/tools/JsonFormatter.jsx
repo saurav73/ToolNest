@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import ToolLayout from '../../components/ToolLayout.jsx';
 import CopyButton from '../../components/CopyButton.jsx';
+import { downloadBlob } from '../../lib/files.js';
 
 const FAQS = [
   {
@@ -23,6 +24,10 @@ const FAQS = [
     q: 'Can I sort the keys alphabetically?',
     a: 'Yes. Turn on "Sort keys A to Z" before you press Format or Minify. Every object in the document is rebuilt with its keys in alphabetical order, at every nesting level, so two documents that hold the same data compare cleanly. Array order is never changed, and with the option off the original key order is kept exactly.',
   },
+  {
+    q: 'Can I convert JSON to CSV?',
+    a: 'Yes. Press Convert to CSV and an array of objects becomes a spreadsheet table: every key found in any record becomes a column header, each object becomes one row, and a row missing a key gets an empty cell. A single object becomes a one-row file, and nested values are written as JSON inside their cell. Copy the CSV or download it as data.csv, ready for Excel or Google Sheets.',
+  },
 ];
 
 const CONTENT = (
@@ -31,8 +36,9 @@ const CONTENT = (
     <p>
       JSON from an API or log file usually arrives as one dense line. Paste it here
       to format it with clean indentation, or minify readable JSON back into a
-      single line for transport. If the JSON is broken, the tool tells you what the
-      parser objected to and where, instead of a vague failure.
+      single line for transport. If the JSON is an array of records, you can
+      also convert it to CSV, one row per record, ready for a spreadsheet.
+      If the JSON is broken, the tool tells you what the parser objected to and where, instead of a vague failure.
     </p>
     <h2>Common JSON mistakes this catches</h2>
     <ul>
@@ -57,8 +63,20 @@ const CONTENT = (
       dressed up as valid output. By default the original key order is kept;
       turn on "Sort keys A to Z" and every object is rebuilt with its keys in
       alphabetical order instead, which is handy when you compare two documents
-      that hold the same data in a different order.
+      that hold the same data in a different order. Converting to CSV reads
+      the same parsed data: the header lists every key found in any record,
+      in the order each key first appears, and each object becomes one row,
+      with an empty cell where a record lacks that key. A value that holds a
+      comma, a quote or a line break is wrapped in quotes with the inner
+      quotes doubled, the escaping rule from RFC 4180, and a nested object or
+      array is written into its cell as JSON, so nothing is dropped.
     </p>
+    <h2>Open the CSV in a spreadsheet</h2>
+    <ul>
+      <li><strong>Download data.csv and open it directly:</strong> the file starts with a UTF-8 marker, so Excel reads accented characters correctly instead of mangling them.</li>
+      <li><strong>Check the header first:</strong> the first line lists every column. If a record has an extra field the others lack, that column still appears, with empty cells for the records without it.</li>
+      <li><strong>Nested data stays readable:</strong> a cell holding a nested object or array shows its JSON text. Flatten it first with a query tool if you need one column per nested field.</li>
+    </ul>
     <h2>Practical tips for debugging faster</h2>
     <ul>
       <li><strong>Start at the reported position, then look just before it:</strong> parsers often notice a mistake one token late, so a missing comma usually hides at the end of the previous line.</li>
@@ -107,6 +125,60 @@ function sortKeysDeep(value) {
   return value;
 }
 
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/** One CSV cell, quoted per RFC 4180 when it holds a comma, quote or newline. */
+function csvCell(value) {
+  if (value === null || value === undefined) return '';
+  const text = typeof value === 'string'
+    ? value
+    : (typeof value === 'object' ? JSON.stringify(value) : String(value));
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/**
+ * Turn parsed JSON into CSV: an array of objects becomes one row per object
+ * with the union of keys as the header, a single object becomes one row,
+ * an array of arrays becomes ready-made rows, and an array of plain values
+ * becomes a single "value" column. Returns { csv, rows, cols } or { error }.
+ */
+function jsonToCsv(value) {
+  let rows;
+  if (isPlainObject(value)) {
+    rows = [value];
+  } else if (Array.isArray(value)) {
+    if (value.length === 0) {
+      return { error: 'The array is empty, so there are no rows to write as CSV.' };
+    }
+    if (value.every(isPlainObject)) {
+      rows = value;
+    } else if (value.every(Array.isArray)) {
+      return {
+        csv: value.map((row) => row.map(csvCell).join(',')).join('\n'),
+        rows: value.length,
+        cols: Math.max(...value.map((row) => row.length)),
+      };
+    } else if (value.every((item) => item === null || ['string', 'number', 'boolean'].includes(typeof item))) {
+      rows = value.map((item) => ({ value: item }));
+    } else {
+      return { error: 'CSV needs an array of objects, an array of rows, or a single object. Mixed arrays cannot be written as a table.' };
+    }
+  } else {
+    return { error: 'CSV needs an object or an array of objects. A single number, string or true/false value has no rows or columns.' };
+  }
+  const headers = [];
+  for (const row of rows) {
+    for (const key of Object.keys(row)) {
+      if (!headers.includes(key)) headers.push(key);
+    }
+  }
+  const lines = [headers.map(csvCell).join(',')];
+  for (const row of rows) lines.push(headers.map((header) => csvCell(row[header])).join(','));
+  return { csv: lines.join('\n'), rows: rows.length, cols: headers.length };
+}
+
 function describeError(err, text) {
   const raw = err && err.message ? err.message : 'Invalid JSON.';
   const posMatch = raw.match(/position\s+(\d+)/i);
@@ -125,6 +197,7 @@ export default function JsonFormatter() {
   const [indent, setIndent] = useState(2);
   const [sortKeys, setSortKeys] = useState(false);
   const [output, setOutput] = useState('');
+  const [outputKind, setOutputKind] = useState('json');
   const [status, setStatus] = useState(null);
 
   const parsed = useMemo(() => {
@@ -151,17 +224,47 @@ export default function JsonFormatter() {
       ? JSON.stringify(value)
       : JSON.stringify(value, null, indent === 0 ? '\t' : indent);
     setOutput(out);
+    setOutputKind('json');
     setStatus({ ok: true, msg: minify ? 'Valid JSON, minified successfully.' : 'Valid JSON, formatted successfully.' });
+  };
+
+  const convertToCsv = () => {
+    if (!input.trim()) {
+      setStatus({ ok: false, msg: 'Paste some JSON first, then choose Convert to CSV.' });
+      return;
+    }
+    if (parsed.error) {
+      setOutput('');
+      setOutputKind('json');
+      setStatus({ ok: false, msg: `Invalid JSON: ${describeError(parsed.error, input)}` });
+      return;
+    }
+    const value = sortKeys ? sortKeysDeep(parsed.value) : parsed.value;
+    const result = jsonToCsv(value);
+    if (result.error) {
+      setOutput('');
+      setOutputKind('json');
+      setStatus({ ok: false, msg: result.error });
+      return;
+    }
+    setOutput(result.csv);
+    setOutputKind('csv');
+    setStatus({ ok: true, msg: `Converted ${result.rows} ${result.rows === 1 ? 'record' : 'records'} and ${result.cols} ${result.cols === 1 ? 'column' : 'columns'} to CSV.` });
+  };
+
+  const downloadCsv = () => {
+    if (!output || outputKind !== 'csv') return;
+    downloadBlob(new Blob(['\uFEFF' + output], { type: 'text/csv;charset=utf-8' }), 'data.csv');
   };
 
   return (
     <ToolLayout
       slug="json-formatter"
       path="/json-formatter"
-      title="JSON Formatter: Format, Minify and Validate JSON | ToolNest"
-      description="Format, minify and validate JSON online, with optional A to Z key sorting and error messages showing line and column."
+      title="JSON Formatter: Format, Minify, Convert to CSV | ToolNest"
+      description="Format, minify and validate JSON, or convert an array of objects to CSV for a spreadsheet. Free, private, in your browser."
       h1="JSON Formatter"
-      intro="Format messy JSON into readable, indented output, minify it back to one line, optionally sort keys A to Z, and validate it with error messages that show the exact line and column of the problem."
+      intro="Format messy JSON into readable, indented output, minify it back to one line, convert an array of objects to CSV for a spreadsheet, optionally sort keys A to Z, and validate it with error messages that show the exact line and column of the problem."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -184,7 +287,7 @@ export default function JsonFormatter() {
             className="output"
             value={output}
             readOnly
-            placeholder="Formatted or minified JSON will appear here..."
+            placeholder="Formatted JSON, minified JSON or CSV will appear here..."
             aria-label="JSON result"
           />
         </div>
@@ -207,8 +310,10 @@ export default function JsonFormatter() {
       <div className="btn-row">
         <button type="button" className="btn" onClick={() => format(false)}>Format</button>
         <button type="button" className="btn secondary" onClick={() => format(true)}>Minify</button>
+        <button type="button" className="btn secondary" onClick={convertToCsv}>Convert to CSV</button>
+        <button type="button" className="btn secondary" onClick={downloadCsv} disabled={!output || outputKind !== 'csv'}>Download CSV</button>
         <CopyButton text={output} className="btn secondary" />
-        <button type="button" className="btn ghost" onClick={() => { setInput(''); setOutput(''); setStatus(null); }} disabled={!input && !output}>Clear</button>
+        <button type="button" className="btn ghost" onClick={() => { setInput(''); setOutput(''); setOutputKind('json'); setStatus(null); }} disabled={!input && !output}>Clear</button>
       </div>
     </ToolLayout>
   );
