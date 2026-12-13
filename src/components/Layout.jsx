@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { TOOLS, CATEGORIES, categoryId } from '../data/tools.js';
 import ChatWidget from './ChatWidget.jsx';
 
@@ -68,6 +68,133 @@ export function ThemeToggle() {
   );
 }
 
+/**
+ * Global tool search (Ctrl+K / Cmd+K), available on every page.
+ * Homepage search only helps visitors who start there; once someone is
+ * on a tool page there was no way to jump straight to another tool by
+ * name. The palette filters the same TOOLS data the homepage uses, so
+ * names, blurbs, keywords and categories all match. Closed by default,
+ * so prerendered HTML only carries the header button.
+ */
+export function ToolSearch() {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const inputRef = useRef(null);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  useEffect(() => { setOpen(false); setQuery(''); }, [location.pathname]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setOpen((v) => !v);
+      } else if (e.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    if (open && inputRef.current) inputRef.current.focus();
+  }, [open]);
+
+  const results = useMemo(() => {
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const pool = tokens.length
+      ? TOOLS.filter((t) => {
+          const haystack = `${t.name} ${t.blurb} ${t.keywords} ${t.category}`.toLowerCase();
+          return tokens.every((tok) => haystack.includes(tok));
+        })
+      : TOOLS.filter((t) => t.popular);
+    return pool.slice(0, 8);
+  }, [query]);
+
+  useEffect(() => { setActive(0); }, [query]);
+
+  const go = (tool) => {
+    if (!tool) return;
+    setOpen(false);
+    setQuery('');
+    navigate(tool.path);
+  };
+
+  const onInputKey = (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive((a) => Math.min(a + 1, results.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((a) => Math.max(a - 1, 0));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      go(results[active]);
+    }
+  };
+
+  return (
+    <>
+      <button
+        type="button"
+        className="tool-search-btn"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        aria-label="Search tools (Ctrl K)"
+        title="Search tools (Ctrl K)"
+      >
+        <span>Search tools</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      {open && (
+        <div className="palette-backdrop" role="presentation" onClick={() => setOpen(false)}>
+          <div
+            className="palette"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Search tools"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={onInputKey}
+              placeholder="Search tools, try &quot;pdf&quot; or &quot;password&quot;"
+              aria-label="Search tools"
+              autoComplete="off"
+            />
+            {results.length > 0 ? (
+              <ul className="palette-list">
+                {results.map((t, i) => (
+                  <li key={t.slug}>
+                    <button
+                      type="button"
+                      className={i === active ? 'palette-item active' : 'palette-item'}
+                      onMouseEnter={() => setActive(i)}
+                      onClick={() => go(t)}
+                    >
+                      <span className="palette-name">{t.name}</span>
+                      <span className="palette-cat">{t.category}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="palette-empty">No tools match that search. Try a shorter word.</p>
+            )}
+            <p className="palette-hint">Arrow keys to move, Enter to open, Esc to close.</p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function Header() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
@@ -96,6 +223,7 @@ export function Header() {
           </div>
         </nav>
         <div className="header-actions">
+          <ToolSearch />
           <ThemeToggle />
           <button
             type="button"
