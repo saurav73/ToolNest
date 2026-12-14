@@ -3,10 +3,10 @@ import { PDFDocument } from 'pdf-lib';
 import ToolLayout from '../../components/ToolLayout.jsx';
 import FileDrop from '../../components/FileDrop.jsx';
 import { ProcessingNote, SuccessDownload, BusyLabel } from '../../components/ProcessUI.jsx';
-import { formatBytes, downloadBlob, holdAtLeast, loadImageFromFile, imageToCanvas, canvasToBlob } from '../../lib/files.js';
+import { formatBytes, downloadBlob, holdAtLeast, loadImageFromFile, imageToCanvas, canvasToBlob, isHeicFile, decodeHeicToJpegBlobs } from '../../lib/files.js';
 
 const isPdfFile = (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
-const isImageFile = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp)$/i.test(f.name);
+const isImageFile = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|hei[cf])$/i.test(f.name);
 
 const FAQS = [
   {
@@ -23,7 +23,7 @@ const FAQS = [
   },
   {
     q: 'Can I merge images with my PDFs?',
-    a: 'Yes. Add JPG, PNG or WebP images next to your PDFs and each image becomes a full page in the merged document, sized to the image, in the order you place it. That is handy for a scanned page saved as a photo or a signed page photographed on your phone.',
+    a: 'Yes. Add JPG, PNG, WebP or iPhone HEIC images next to your PDFs and each image becomes a full page in the merged document, sized to the image, in the order you place it. HEIC photos are decoded on your device, so a signed page photographed on your iPhone can join the merge with no separate conversion step.',
   },
   {
     q: 'How do I change the order of the documents?',
@@ -36,7 +36,7 @@ const CONTENT = (
     <h2>Combine PDFs into one document</h2>
     <p>
       Add two or more PDF files, arrange them in the order you want, and download a
-      single merged document. You can also drop JPG, PNG or WebP images into the
+      single merged document. You can also drop JPG, PNG, WebP or iPhone HEIC images into the
       same list, and each one becomes a full page in the merged file, so a form
       and its scanned pages land in one document without a separate conversion
       step. Merging is done by copying pages losslessly, so
@@ -120,6 +120,16 @@ export default function MergePdf() {
   };
 
   const addImagePage = async (out, f) => {
+    if (isHeicFile(f)) {
+      let added = 0;
+      for (const blob of await decodeHeicToJpegBlobs(f)) {
+        const embed = await out.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+        const page = out.addPage([embed.width, embed.height]);
+        page.drawImage(embed, { x: 0, y: 0, width: embed.width, height: embed.height });
+        added += 1;
+      }
+      return added;
+    }
     let embed;
     if (f.type === 'image/jpeg') {
       embed = await out.embedJpg(new Uint8Array(await f.arrayBuffer()));
@@ -185,7 +195,7 @@ export default function MergePdf() {
       faqs={FAQS}
       content={CONTENT}
     >
-      <FileDrop accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" multiple onFiles={addFiles} label="Drop PDF files and images here, or click to choose them" />
+      <FileDrop accept="application/pdf,.pdf,image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif" multiple onFiles={addFiles} label="Drop PDF files and images here, or click to choose them" />
 
       {files.length > 1 && <p className="reorder-hint">Drag files up or down to reorder them, or use the Up and Down buttons.</p>}
       {files.length > 0 && (

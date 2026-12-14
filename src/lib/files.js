@@ -73,3 +73,19 @@ export function canvasToBlob(canvas, type = 'image/png', quality) {
     );
   });
 }
+
+/** True for HEIC/HEIF photos (the format iPhones save by default). */
+export function isHeicFile(file) {
+  return /\.hei[cf]$/i.test(file.name || '') || /hei[cf]/i.test(file.type || '');
+}
+
+/**
+ * Decode a HEIC/HEIF photo to JPEG blobs on the device (libheif via
+ * heic2any, lazy-loaded so other pages never pay for it). A HEIC file
+ * can hold several images; each one comes back as its own blob.
+ */
+export async function decodeHeicToJpegBlobs(file) {
+  const heic2any = (await import('heic2any')).default;
+  const res = await heic2any({ blob: file, toType: 'image/jpeg', quality: 0.92 });
+  return Array.isArray(res) ? res : [res];
+}

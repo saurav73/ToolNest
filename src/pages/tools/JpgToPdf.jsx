@@ -3,7 +3,7 @@ import { PDFDocument } from 'pdf-lib';
 import ToolLayout from '../../components/ToolLayout.jsx';
 import FileDrop from '../../components/FileDrop.jsx';
 import { ProcessingNote, SuccessDownload, BusyLabel } from '../../components/ProcessUI.jsx';
-import { formatBytes, downloadBlob, holdAtLeast, loadImageFromFile, imageToCanvas, canvasToBlob } from '../../lib/files.js';
+import { formatBytes, downloadBlob, holdAtLeast, loadImageFromFile, imageToCanvas, canvasToBlob, isHeicFile, decodeHeicToJpegBlobs } from '../../lib/files.js';
 
 const PAGE_SIZES = [
   { id: 'fit', label: 'Fit page to image' },
@@ -26,7 +26,11 @@ const MARGINS = [
 const FAQS = [
   {
     q: 'Which image formats can I add?',
-    a: 'JPG and PNG images embed directly. WebP and other browser-readable formats are converted to PNG automatically before being added, so you can drop in almost any image. Each image becomes one page, in the order shown in the list.',
+    a: 'JPG and PNG images embed directly. WebP and other browser-readable formats are converted to PNG automatically before being added, and iPhone HEIC or HEIF photos are decoded on your device and added as pages too, so you can drop in almost any image. Each image becomes one page, in the order shown in the list.',
+  },
+  {
+    q: 'Can I turn iPhone HEIC photos into a PDF directly?',
+    a: 'Yes. Add HEIC or HEIF photos exactly as your iPhone saved them and the tool decodes each one in your browser, then places it on its own page. There is no need to convert to JPG first, and the photos are never uploaded. A HEIC file that holds several images adds one page per image.',
   },
   {
     q: 'What page size should I choose?',
@@ -53,7 +57,7 @@ const CONTENT = (
       Add one image or a whole set, arrange them, and download a single PDF with one
       image per page. It is the fastest way to turn phone photos of documents,
       scanned pages or a gallery of pictures into one tidy, easy-to-share file.
-      Choose fit-to-image pages for screen viewing or standard A4 or Letter pages
+      iPhone HEIC photos work directly too, with no separate conversion step. Choose fit-to-image pages for screen viewing or standard A4 or Letter pages
       for printing, with portrait or landscape orientation and a margin you choose,
       all without uploading anything.
     </p>
@@ -66,7 +70,7 @@ const CONTENT = (
     </ul>
     <h2>How image to PDF conversion works under the hood</h2>
     <p>
-      When you add images, your browser reads each file and the tool builds the PDF locally with pdf-lib, an open source JavaScript library. JPG files are embedded directly, which means the compressed image data from your camera or scanner is placed inside the PDF without being decoded and saved again. That keeps file sizes predictable and avoids an extra loss of quality. PNG files are embedded directly as well, which suits screenshots and scanned line art. Other formats your browser can display, such as WebP, are first drawn onto a canvas in memory and converted to PNG so they can be embedded reliably. For each image the tool creates one page. With fit to image, the page dimensions match the image. With A4 or Letter, the tool creates a standard paper page, leaves the margin you chose on each side (big is 36 points by default), and scales the image proportionally so the whole picture fits without cropping or stretching. Portrait keeps every page tall, Landscape makes every page wide, and Auto gives each image a page that matches its own shape. Nothing is uploaded, so personal photos and identity documents stay on your device.
+      When you add images, your browser reads each file and the tool builds the PDF locally with pdf-lib, an open source JavaScript library. JPG files are embedded directly, which means the compressed image data from your camera or scanner is placed inside the PDF without being decoded and saved again. That keeps file sizes predictable and avoids an extra loss of quality. PNG files are embedded directly as well, which suits screenshots and scanned line art. Other formats your browser can display, such as WebP, are first drawn onto a canvas in memory and converted to PNG so they can be embedded reliably. HEIC and HEIF photos from an iPhone cannot be displayed by most browsers, so the tool decodes them on your device with a WebAssembly build of the libheif decoder, loaded only when a HEIC file is present, and embeds the result as a JPG page. For each image the tool creates one page. With fit to image, the page dimensions match the image. With A4 or Letter, the tool creates a standard paper page, leaves the margin you chose on each side (big is 36 points by default), and scales the image proportionally so the whole picture fits without cropping or stretching. Portrait keeps every page tall, Landscape makes every page wide, and Auto gives each image a page that matches its own shape. Nothing is uploaded, so personal photos and identity documents stay on your device.
     </p>
     <h2>Practical tips for better looking results</h2>
     <ul>
@@ -140,22 +144,26 @@ export default function JpgToPdf() {
     try {
       const size = PAGE_SIZES.find((s) => s.id === sizeId);
       const doc = await PDFDocument.create();
+      let pageCount = 0;
       for (const f of files) {
-        let bytes;
-        let embed;
-        if (f.type === 'image/jpeg') {
-          bytes = new Uint8Array(await f.arrayBuffer());
-          embed = await doc.embedJpg(bytes);
+        const embeds = [];
+        if (isHeicFile(f)) {
+          for (const blob of await decodeHeicToJpegBlobs(f)) {
+            embeds.push(await doc.embedJpg(new Uint8Array(await blob.arrayBuffer())));
+          }
+        } else if (f.type === 'image/jpeg') {
+          embeds.push(await doc.embedJpg(new Uint8Array(await f.arrayBuffer())));
         } else if (f.type === 'image/png') {
-          bytes = new Uint8Array(await f.arrayBuffer());
-          embed = await doc.embedPng(bytes);
+          embeds.push(await doc.embedPng(new Uint8Array(await f.arrayBuffer())));
         } else {
           const { img, url } = await loadImageFromFile(f);
           const canvas = imageToCanvas(img, img.naturalWidth, img.naturalHeight);
           const blob = await canvasToBlob(canvas, 'image/png');
           URL.revokeObjectURL(url);
-          embed = await doc.embedPng(new Uint8Array(await blob.arrayBuffer()));
+          embeds.push(await doc.embedPng(new Uint8Array(await blob.arrayBuffer())));
         }
+        for (const embed of embeds) {
+        pageCount += 1;
         if (size.id === 'fit') {
           const page = doc.addPage([embed.width, embed.height]);
           page.drawImage(embed, { x: 0, y: 0, width: embed.width, height: embed.height });
@@ -172,16 +180,17 @@ export default function JpgToPdf() {
           const h = embed.height * scale;
           page.drawImage(embed, { x: (pw - w) / 2, y: (ph - h) / 2, width: w, height: h });
         }
+        }
       }
       const saved = await doc.save();
       await holdAtLeast(started);
       setResult({
         blob: new Blob([saved], { type: 'application/pdf' }),
-        pages: files.length,
+        pages: pageCount,
         size: saved.length,
       });
     } catch (e) {
-      setStatus({ ok: false, msg: 'One of the images could not be processed. Try JPG or PNG files.' });
+      setStatus({ ok: false, msg: 'One of the images could not be processed. Try JPG, PNG or HEIC files.' });
     }
     setBusy(false);
   };
@@ -191,13 +200,13 @@ export default function JpgToPdf() {
       slug="jpg-to-pdf"
       path="/jpg-to-pdf"
       title="JPG to PDF Converter Free: Combine Images Online | ToolNest"
-      description="Convert JPG, PNG and WebP images into one PDF free. Drag images into order, A4 or Letter pages, margins you choose. No upload."
+      description="Convert JPG, PNG, WebP and iPhone HEIC images into one PDF free. Drag into order, A4 or Letter pages, margins you choose. No upload."
       h1="JPG to PDF Converter"
-      intro="Convert and combine one or more images into a single PDF document free. Choose A4, Letter or fit-to-image pages, pick portrait or landscape orientation and a margin, drag images up or down to arrange the order, and download, all without uploading your images and without signing up."
+      intro="Convert and combine one or more images, including iPhone HEIC photos, into a single PDF document free. Choose A4, Letter or fit-to-image pages, pick portrait or landscape orientation and a margin, drag images up or down to arrange the order, and download, all without uploading your images and without signing up."
       faqs={FAQS}
       content={CONTENT}
     >
-      <FileDrop accept="image/jpeg,image/png,image/webp,image/*" multiple onFiles={addFiles} label="Drop images here, or click to choose them" />
+      <FileDrop accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,image/*" multiple onFiles={addFiles} label="Drop images here, including iPhone HEIC photos, or click to choose them" />
 
       {files.length > 1 && <p className="reorder-hint">Drag images up or down to reorder them, or use the Up and Down buttons.</p>}
       {files.length > 0 && (

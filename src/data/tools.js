@@ -197,8 +197,8 @@ export const TOOLS = [
     path: '/merge-pdf',
     name: 'Merge PDF',
     category: 'PDF Tools',
-    blurb: 'Combine multiple PDF files and JPG, PNG or WebP images into a single document, in the order you choose, with drag and drop reordering.',
-    keywords: 'merge pdf, combine pdf, join pdf files, reorder pdf files, drag and drop merge pdf, merge pdf and jpg, merge pdf with images',
+    blurb: 'Combine multiple PDF files and JPG, PNG, WebP or iPhone HEIC images into a single document, in the order you choose, with drag and drop reordering.',
+    keywords: 'merge pdf, combine pdf, join pdf files, reorder pdf files, drag and drop merge pdf, merge pdf and jpg, merge pdf with images, merge heic into pdf',
   },
   {
     slug: 'split-pdf',
@@ -213,8 +213,8 @@ export const TOOLS = [
     path: '/jpg-to-pdf',
     name: 'JPG to PDF',
     category: 'PDF Tools',
-    blurb: 'Turn one or more images into a clean PDF document with A4, Letter or fit-to-image pages, portrait or landscape orientation and margins you choose, and drag images into order.',
-    keywords: 'jpg to pdf, image to pdf, convert image pdf, jpg to pdf landscape, image to pdf orientation, drag and drop jpg to pdf',
+    blurb: 'Turn one or more images, including iPhone HEIC photos, into a clean PDF with A4, Letter or fit-to-image pages, orientation and margins you choose, and drag images into order.',
+    keywords: 'jpg to pdf, image to pdf, convert image pdf, heic to pdf, iphone photo to pdf, jpg to pdf landscape, image to pdf orientation, drag and drop jpg to pdf',
   },
   {
     slug: 'compress-pdf',
