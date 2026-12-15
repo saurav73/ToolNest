@@ -31,6 +31,10 @@ const FAQS = [
     a: 'Yes. Switch to "Pick from a list", paste one name per line, choose how many winners you need and press Pick winners. Each entry has the same chance, and with repeats off every name can win only once. The list never leaves your browser.',
   },
   {
+    q: 'Can I shuffle a whole list into a random order?',
+    a: 'Yes. Switch to "Pick from a list", paste one item per line and press "Shuffle whole list". Every item comes back exactly once in a fair random order, numbered so you can read it out as a speaking order, draft order or rota. Copy shuffled list grabs the plain one-per-line version for pasting into a spreadsheet or document.',
+  },
+  {
     q: 'Can I use this for a giveaway or raffle?',
     a: 'Yes, for casual draws it is ideal: set the range to your ticket or entry count, generate one number (or as many as you have prizes), and the winner is chosen fairly. For regulated lotteries or high-value prizes, use a certified drawing service so the result is independently auditable.',
   },
@@ -49,7 +53,7 @@ const CONTENT = (
     <ul>
       <li>Pick giveaway and raffle winners from entry numbers.</li>
       <li>Pick a winner from a list: paste names, one per line, and draw one or several winners in order.</li>
-      <li>Randomize lists, groups and presentation order.</li>
+      <li>Shuffle a whole list into a random speaking, draft or presentation order with "Shuffle whole list".</li>
       <li>Generate test data and sample numbers for spreadsheets.</li>
       <li>Roll virtual dice: set the range 1 to 6 and generate as many rolls as you need.</li>
     </ul>
@@ -58,7 +62,7 @@ const CONTENT = (
       Under the hood, the tool asks your browser for cryptographically secure random values using the Web Crypto API, the same system your browser relies on for secure connections. It requests a large random integer, then maps that value into your chosen range in a way that avoids bias. Simple mapping with a remainder can slightly favor low numbers when the range does not divide evenly into the possible values, so the tool calculates a cutoff limit and rejects any random value above that limit, drawing again instead. The result is that every number between your minimum and maximum has an equal chance of appearing. When no duplicates is switched on, each winning value is stored in a set as it is drawn, and any repeat is discarded and redrawn until your list is full or the range is exhausted.
     </p>
     <p>
-      List picks use the same secure randomness. The tool runs the first steps of a Fisher-Yates shuffle over your pasted list, so every entry has exactly the same chance of being drawn first, second or third, and with repeats off no entry can win twice.
+      List picks use the same secure randomness. The tool runs the first steps of a Fisher-Yates shuffle over your pasted list, so every entry has exactly the same chance of being drawn first, second or third, and with repeats off no entry can win twice. "Shuffle whole list" runs the same shuffle over every item, so each possible order is equally likely and nothing is added or dropped.
     </p>
     <h2>A worked example: running a small raffle</h2>
     <p>
@@ -94,6 +98,7 @@ export default function RandomNumber() {
   const [pickCount, setPickCount] = useState(1);
   const [allowRepeats, setAllowRepeats] = useState(false);
   const [winners, setWinners] = useState([]);
+  const [shuffled, setShuffled] = useState([]);
   const [error, setError] = useState('');
 
   const switchMode = (m) => {
@@ -101,6 +106,7 @@ export default function RandomNumber() {
     setError('');
     setResults([]);
     setWinners([]);
+    setShuffled([]);
   };
 
   const generate = () => {
@@ -182,6 +188,24 @@ export default function RandomNumber() {
       }
     }
     setWinners(out);
+    setShuffled([]);
+  };
+
+  const shuffleList = () => {
+    setError('');
+    const items = listText.split('\n').map((s) => s.trim()).filter(Boolean);
+    if (items.length < 2) {
+      setError('Paste at least two items, one per line, to shuffle.');
+      return;
+    }
+    const pool = [...items];
+    // Full Fisher-Yates shuffle: every order is equally likely.
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = secureRandomInt(i + 1);
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    setShuffled(pool);
+    setWinners([]);
   };
 
   const total = results.reduce((a, b) => a + b, 0);
@@ -191,10 +215,10 @@ export default function RandomNumber() {
     <ToolLayout
       slug="random-number-generator"
       path="/random-number-generator"
-      title="Random Number Generator and Name Picker | ToolNest"
-      description="Generate random numbers in any range, or pick random winners from a list of names, with secure randomness. Free, private, no sign-up."
+      title="Random Number, Name Picker and List Shuffle | ToolNest"
+      description="Generate random numbers, pick random winners from a list, or shuffle a whole list into a fair random order. Free, private, no sign-up."
       h1="Random Number Generator"
-      intro="Generate random numbers in any range with cryptographically secure randomness, or pick random winners from a list of names. Add the no-duplicates rule for raffles, draws and unique picks."
+      intro="Generate random numbers in any range with cryptographically secure randomness, pick random winners from a list of names, or shuffle a whole list into a fair random order for speaking order, drafts and rotas."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -265,13 +289,23 @@ export default function RandomNumber() {
       {error && <div className="message err">{error}</div>}
       <div className="btn-row">
         <button type="button" className="btn" onClick={pickFromList}>Pick winners</button>
+        <button type="button" className="btn secondary" onClick={shuffleList}>Shuffle whole list</button>
         {winners.length > 0 && <CopyButton text={winners.join('\n')} label="Copy winners" className="btn secondary" />}
+        {shuffled.length > 0 && <CopyButton text={shuffled.join('\n')} label="Copy shuffled list" className="btn secondary" />}
       </div>
       {winners.length > 0 && (
         <div className="field">
           <label>Winners in draw order</label>
           <ol>
             {winners.map((w, i) => <li key={i}>{w}</li>)}
+          </ol>
+        </div>
+      )}
+      {shuffled.length > 0 && (
+        <div className="field">
+          <label>Shuffled list ({shuffled.length} items, every item once)</label>
+          <ol>
+            {shuffled.map((w, i) => <li key={i}>{w}</li>)}
           </ol>
         </div>
       )}
