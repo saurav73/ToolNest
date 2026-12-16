@@ -229,8 +229,8 @@ export const TOOLS = [
     path: '/random-number-generator',
     name: 'Random Number Generator',
     category: 'Generators',
-    blurb: 'Generate random numbers in any range, pick random winners from a pasted list, or shuffle a whole list into a fair random order.',
-    keywords: 'random number, number picker, raffle numbers, rng, random name picker, pick random winner, shuffle list, randomize list, list randomizer',
+    blurb: 'Generate random numbers in any range, pick random winners, shuffle a whole list, or split names into even random groups.',
+    keywords: 'random number, number picker, raffle numbers, rng, random name picker, pick random winner, shuffle list, randomize list, list randomizer, random group generator, split into groups, random teams',
   },
   {
     slug: 'gmail-dot-generator',

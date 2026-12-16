@@ -35,6 +35,10 @@ const FAQS = [
     a: 'Yes. Switch to "Pick from a list", paste one item per line and press "Shuffle whole list". Every item comes back exactly once in a fair random order, numbered so you can read it out as a speaking order, draft order or rota. Copy shuffled list grabs the plain one-per-line version for pasting into a spreadsheet or document.',
   },
   {
+    q: 'Can I split a list into random groups or teams?',
+    a: 'Yes. Switch to "Pick from a list", paste one name per line, choose whether to split by number of groups or by people per group, then press "Split into groups". The list is shuffled fairly first, so every grouping is equally likely, and group sizes differ by at most one person: 10 people in 4 groups gives 3, 3, 2 and 2. Set people per group to 2 for random pairs. Copy groups grabs a plain text version for a document or chat.',
+  },
+  {
     q: 'Can I use this for a giveaway or raffle?',
     a: 'Yes, for casual draws it is ideal: set the range to your ticket or entry count, generate one number (or as many as you have prizes), and the winner is chosen fairly. For regulated lotteries or high-value prizes, use a certified drawing service so the result is independently auditable.',
   },
@@ -54,6 +58,7 @@ const CONTENT = (
       <li>Pick giveaway and raffle winners from entry numbers.</li>
       <li>Pick a winner from a list: paste names, one per line, and draw one or several winners in order.</li>
       <li>Shuffle a whole list into a random speaking, draft or presentation order with "Shuffle whole list".</li>
+      <li>Split a class, squad or workshop list into even random groups or teams, by number of groups or people per group.</li>
       <li>Generate test data and sample numbers for spreadsheets.</li>
       <li>Roll virtual dice: set the range 1 to 6 and generate as many rolls as you need.</li>
     </ul>
@@ -62,7 +67,7 @@ const CONTENT = (
       Under the hood, the tool asks your browser for cryptographically secure random values using the Web Crypto API, the same system your browser relies on for secure connections. It requests a large random integer, then maps that value into your chosen range in a way that avoids bias. Simple mapping with a remainder can slightly favor low numbers when the range does not divide evenly into the possible values, so the tool calculates a cutoff limit and rejects any random value above that limit, drawing again instead. The result is that every number between your minimum and maximum has an equal chance of appearing. When no duplicates is switched on, each winning value is stored in a set as it is drawn, and any repeat is discarded and redrawn until your list is full or the range is exhausted.
     </p>
     <p>
-      List picks use the same secure randomness. The tool runs the first steps of a Fisher-Yates shuffle over your pasted list, so every entry has exactly the same chance of being drawn first, second or third, and with repeats off no entry can win twice. "Shuffle whole list" runs the same shuffle over every item, so each possible order is equally likely and nothing is added or dropped.
+      List picks use the same secure randomness. The tool runs the first steps of a Fisher-Yates shuffle over your pasted list, so every entry has exactly the same chance of being drawn first, second or third, and with repeats off no entry can win twice. "Shuffle whole list" runs the same shuffle over every item, so each possible order is equally likely and nothing is added or dropped. "Split into groups" shuffles the whole list the same way, then cuts it into groups whose sizes differ by at most one person, so nobody is left out and no group is overloaded.
     </p>
     <h2>A worked example: running a small raffle</h2>
     <p>
@@ -99,6 +104,9 @@ export default function RandomNumber() {
   const [allowRepeats, setAllowRepeats] = useState(false);
   const [winners, setWinners] = useState([]);
   const [shuffled, setShuffled] = useState([]);
+  const [groupMode, setGroupMode] = useState('count');
+  const [groupValue, setGroupValue] = useState(2);
+  const [groups, setGroups] = useState([]);
   const [error, setError] = useState('');
 
   const switchMode = (m) => {
@@ -107,6 +115,7 @@ export default function RandomNumber() {
     setResults([]);
     setWinners([]);
     setShuffled([]);
+    setGroups([]);
   };
 
   const generate = () => {
@@ -189,6 +198,7 @@ export default function RandomNumber() {
     }
     setWinners(out);
     setShuffled([]);
+    setGroups([]);
   };
 
   const shuffleList = () => {
@@ -206,6 +216,44 @@ export default function RandomNumber() {
     }
     setShuffled(pool);
     setWinners([]);
+    setGroups([]);
+  };
+
+  const splitIntoGroups = () => {
+    setError('');
+    const items = listText.split('\n').map((s) => s.trim()).filter(Boolean);
+    if (items.length < 2) {
+      setError('Paste at least two items, one per line, to make groups.');
+      return;
+    }
+    const value = Math.floor(Number(groupValue));
+    if (Number.isNaN(value) || value < 1) {
+      setError(groupMode === 'count' ? 'Choose at least 1 group.' : 'Choose at least 1 person per group.');
+      return;
+    }
+    if (groupMode === 'count' && value > items.length) {
+      setError(`Cannot make ${value} groups from a list of only ${items.length}. Lower the group count.`);
+      return;
+    }
+    const groupCount = groupMode === 'count' ? value : Math.ceil(items.length / value);
+    const pool = [...items];
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = secureRandomInt(i + 1);
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    // Even sizes: the first "remainder" groups get one extra person.
+    const base = Math.floor(pool.length / groupCount);
+    const remainder = pool.length % groupCount;
+    const out = [];
+    let start = 0;
+    for (let g = 0; g < groupCount; g += 1) {
+      const size = base + (g < remainder ? 1 : 0);
+      out.push(pool.slice(start, start + size));
+      start += size;
+    }
+    setGroups(out);
+    setWinners([]);
+    setShuffled([]);
   };
 
   const total = results.reduce((a, b) => a + b, 0);
@@ -215,10 +263,10 @@ export default function RandomNumber() {
     <ToolLayout
       slug="random-number-generator"
       path="/random-number-generator"
-      title="Random Number, Name Picker and List Shuffle | ToolNest"
-      description="Generate random numbers, pick random winners from a list, or shuffle a whole list into a fair random order. Free, private, no sign-up."
+      title="Random Number, Name Picker and Group Generator | ToolNest"
+      description="Generate random numbers, pick winners, shuffle a list, or split names into even random groups. Free, private, no sign-up."
       h1="Random Number Generator"
-      intro="Generate random numbers in any range with cryptographically secure randomness, pick random winners from a list of names, or shuffle a whole list into a fair random order for speaking order, drafts and rotas."
+      intro="Generate random numbers in any range with cryptographically secure randomness, pick random winners from a list of names, shuffle a whole list into a fair random order, or split it into even random groups and teams."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -280,6 +328,19 @@ export default function RandomNumber() {
           <input id="rng-picks" type="text" inputMode="numeric" value={pickCount} onChange={(e) => setPickCount(e.target.value)} />
         </div>
       </div>
+      <div className="row">
+        <div className="field">
+          <label htmlFor="rng-group-mode">Split list into groups by</label>
+          <select id="rng-group-mode" value={groupMode} onChange={(e) => setGroupMode(e.target.value)}>
+            <option value="count">Number of groups</option>
+            <option value="size">People per group</option>
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor="rng-group-value">{groupMode === 'count' ? 'How many groups' : 'People in each group'}</label>
+          <input id="rng-group-value" type="text" inputMode="numeric" value={groupValue} onChange={(e) => setGroupValue(e.target.value)} />
+        </div>
+      </div>
       <div className="checks" style={{ marginBottom: 6 }}>
         <label>
           <input type="checkbox" checked={allowRepeats} onChange={(e) => setAllowRepeats(e.target.checked)} />
@@ -290,8 +351,10 @@ export default function RandomNumber() {
       <div className="btn-row">
         <button type="button" className="btn" onClick={pickFromList}>Pick winners</button>
         <button type="button" className="btn secondary" onClick={shuffleList}>Shuffle whole list</button>
+        <button type="button" className="btn secondary" onClick={splitIntoGroups}>Split into groups</button>
         {winners.length > 0 && <CopyButton text={winners.join('\n')} label="Copy winners" className="btn secondary" />}
         {shuffled.length > 0 && <CopyButton text={shuffled.join('\n')} label="Copy shuffled list" className="btn secondary" />}
+        {groups.length > 0 && <CopyButton text={groups.map((g, i) => `Group ${i + 1}: ${g.join(', ')}`).join('\n')} label="Copy groups" className="btn secondary" />}
       </div>
       {winners.length > 0 && (
         <div className="field">
@@ -299,6 +362,19 @@ export default function RandomNumber() {
           <ol>
             {winners.map((w, i) => <li key={i}>{w}</li>)}
           </ol>
+        </div>
+      )}
+      {groups.length > 0 && (
+        <div className="field">
+          <label>Random groups ({groups.length} groups, sizes differ by at most one)</label>
+          {groups.map((g, i) => (
+            <div key={i}>
+              <strong>Group {i + 1}</strong> ({g.length} {g.length === 1 ? 'person' : 'people'})
+              <ol>
+                {g.map((w, j) => <li key={j}>{w}</li>)}
+              </ol>
+            </div>
+          ))}
         </div>
       )}
       {shuffled.length > 0 && (
