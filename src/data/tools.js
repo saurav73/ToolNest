@@ -33,8 +33,8 @@ export const TOOLS = [
     path: '/password-generator',
     name: 'Password Generator',
     category: 'Generators',
-    blurb: 'Create strong random passwords or memorable passphrases, with a length slider, symbol toggles, look-alike character exclusion and a live strength meter.',
-    keywords: 'random password, strong password, secure password, passphrase generator, memorable passphrase, diceware passphrase, exclude ambiguous characters',
+    blurb: 'Create strong random passwords, memorable passphrases or secure PIN codes, with a length slider, symbol toggles, look-alike character exclusion and a live strength meter.',
+    keywords: 'random password, strong password, secure password, passphrase generator, memorable passphrase, diceware passphrase, exclude ambiguous characters, pin generator, random pin code',
   },
   {
     slug: 'qr-code-generator',

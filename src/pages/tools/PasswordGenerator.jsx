@@ -69,6 +69,12 @@ function generatePassphrase({ wordCount, separator, capitalize, addNumber }) {
   return out;
 }
 
+function generatePin(length) {
+  let out = '';
+  for (let i = 0; i < length; i += 1) out += String(secureRandomInt(10));
+  return out;
+}
+
 function passphraseBits({ wordCount, capitalize, addNumber }) {
   let bits = wordCount * Math.log2(PASSPHRASE_WORDS.length);
   if (capitalize) bits += wordCount; /* each word may or may not be capitalised */
@@ -97,6 +103,10 @@ const FAQS = [
   {
     q: 'What is a passphrase, and is it as strong as a random password?',
     a: 'A passphrase is a string of random words, like maple-rocket-harbor-7. Because the words are picked at random from a list of over a thousand, a four word passphrase carries about 40 bits of entropy and a six word one about 60 or more, which is strong for accounts you type by hand. Add capitalisation and a number and it gets stronger still. For a password manager vault, a long random password or a six word passphrase both work well.',
+  },
+  {
+    q: 'Can I generate a PIN code instead of a password?',
+    a: 'Yes. Switch the mode above to PIN code and pick a length from 4 to 12 digits. Each digit is drawn at random with the same secure randomness as the passwords, so obvious codes like 1234 or a birth year never get picked by habit. A PIN is only safe where the device or app locks after a few wrong tries, such as a phone or a bank card. Use at least 6 digits when the service allows it, and never reuse a PIN you use elsewhere.',
   },
   {
     q: 'How long should a password be?',
@@ -133,6 +143,18 @@ const CONTENT = (
       it stays properly strong. Five or six words is the sweet spot for a master
       password you will type often. This style of password is sometimes called a
       diceware passphrase, after the dice based word lists that popularised it.
+    </p>
+    <h2>Need a PIN instead?</h2>
+    <p>
+      Some locks only accept digits: phone passcodes, bank cards, door locks and
+      app PINs. Switch the mode above to PIN code and choose 4 to 12 digits.
+      Every digit is picked at random on your device, which avoids the birth
+      years, repeated digits and simple sequences people choose for themselves
+      and attackers try first. Because a short PIN has far fewer combinations
+      than a password, it only works where guessing is throttled: a device that
+      locks or wipes after a handful of wrong attempts. Pick the longest PIN
+      the service allows, six digits or more when you can, and give every
+      device and card its own code.
     </p>
     <h2>How to use generated passwords well</h2>
     <ul>
@@ -204,6 +226,8 @@ export default function PasswordGenerator() {
   const [capitalize, setCapitalize] = useState(true);
   const [addNumber, setAddNumber] = useState(true);
   const [passphrase, setPassphrase] = useState('');
+  const [pinLength, setPinLength] = useState(6);
+  const [pin, setPin] = useState('');
 
   const sets = excludeAmbiguous ? SETS : FULL_SETS;
 
@@ -224,24 +248,33 @@ export default function PasswordGenerator() {
     setPassphrase(generatePassphrase({ wordCount, separator, capitalize, addNumber }));
   }, [wordCount, separator, capitalize, addNumber]);
 
+  const regenPin = useCallback(() => {
+    setPin(generatePin(pinLength));
+  }, [pinLength]);
+
   useEffect(() => { regen(); }, [regen]);
   useEffect(() => { regenPhrase(); }, [regenPhrase]);
+  useEffect(() => { regenPin(); }, [regenPin]);
 
   const isPhrase = mode === 'passphrase';
-  const output = isPhrase ? passphrase : password;
-  const bits = isPhrase
-    ? (passphrase ? passphraseBits({ wordCount, capitalize, addNumber }) : 0)
-    : (password ? Math.floor(password.length * Math.log2(Math.max(poolSize, 2))) : 0);
-  const strength = isPhrase ? strengthFromBits(bits) : strengthOf(password, poolSize);
+  const isPin = mode === 'pin';
+  const output = isPin ? pin : (isPhrase ? passphrase : password);
+  const bits = isPin
+    ? (pin ? Math.floor(pin.length * Math.log2(10)) : 0)
+    : (isPhrase
+      ? (passphrase ? passphraseBits({ wordCount, capitalize, addNumber }) : 0)
+      : (password ? Math.floor(password.length * Math.log2(Math.max(poolSize, 2))) : 0));
+  const strength = (isPhrase || isPin) ? strengthFromBits(bits) : strengthOf(password, poolSize);
+  const outputLabel = isPin ? 'PIN code' : (isPhrase ? 'passphrase' : 'password');
 
   return (
     <ToolLayout
       slug="password-generator"
       path="/password-generator"
-      title="Password Generator: Passwords and Passphrases | ToolNest"
-      description="Generate strong random passwords or memorable passphrases free, with an option to exclude look-alike characters. Made on your device only."
+      title="Password, Passphrase and PIN Generator Online | ToolNest"
+      description="Generate strong random passwords, memorable passphrases or secure PIN codes free. Made on your device only, never uploaded or stored."
       h1="Password Generator"
-      intro="Generate strong random passwords with the length and characters you want, leaving out look-alike characters when a password must be typed by hand, or switch to passphrase mode for a memorable password built from words. Generation happens on your device using secure randomness, and nothing is uploaded or stored."
+      intro="Generate strong random passwords with the length and characters you want, leaving out look-alike characters when a password must be typed by hand, switch to passphrase mode for a memorable password built from words, or generate a random PIN code for a phone, card or door lock. Generation happens on your device using secure randomness, and nothing is uploaded or stored."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -256,18 +289,22 @@ export default function PasswordGenerator() {
             <input type="radio" name="pw-mode" checked={mode === 'passphrase'} onChange={() => setMode('passphrase')} />
             Memorable passphrase
           </label>
+          <label>
+            <input type="radio" name="pw-mode" checked={mode === 'pin'} onChange={() => setMode('pin')} />
+            PIN code
+          </label>
         </div>
       </div>
 
       <div className="field">
-        <label htmlFor="pw-output">{isPhrase ? 'Your passphrase' : 'Your password'}</label>
+        <label htmlFor="pw-output">Your {outputLabel}</label>
         <input
           id="pw-output"
           type="text"
           className="mono"
           value={output}
           readOnly
-          aria-label={isPhrase ? 'Generated passphrase' : 'Generated password'}
+          aria-label={`Generated ${outputLabel}`}
         />
         <div className="meter" aria-hidden="true">
           <div style={{ width: `${output ? strength.pct : 0}%`, background: strength.color }} />
@@ -278,7 +315,7 @@ export default function PasswordGenerator() {
         </p>
       </div>
 
-      {!isPhrase && (
+      {!isPhrase && !isPin && (
         <>
           <div className="field">
             <label htmlFor="pw-length">Length: {length} characters</label>
@@ -340,11 +377,26 @@ export default function PasswordGenerator() {
         </>
       )}
 
+      {isPin && (
+        <div className="field">
+          <label htmlFor="pin-length">PIN length: {pinLength} digits</label>
+          <input
+            id="pin-length"
+            type="range"
+            min="4"
+            max="12"
+            value={pinLength}
+            onChange={(e) => setPinLength(Number(e.target.value))}
+          />
+          <p className="hint">Use the longest PIN the service allows, at least 6 digits when you can. A PIN is only safe where the device or app locks after a few wrong tries.</p>
+        </div>
+      )}
+
       <div className="btn-row">
-        <button type="button" className="btn" onClick={isPhrase ? regenPhrase : regen} disabled={!isPhrase && !poolSize}>
-          {isPhrase ? 'Generate new passphrase' : 'Generate new password'}
+        <button type="button" className="btn" onClick={isPin ? regenPin : (isPhrase ? regenPhrase : regen)} disabled={!isPhrase && !isPin && !poolSize}>
+          Generate new {outputLabel}
         </button>
-        <CopyButton text={output} label={isPhrase ? 'Copy passphrase' : 'Copy password'} className="btn secondary" />
+        <CopyButton text={output} label={`Copy ${outputLabel}`} className="btn secondary" />
       </div>
     </ToolLayout>
   );
