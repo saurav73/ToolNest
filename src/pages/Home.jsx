@@ -25,6 +25,10 @@ const HOME_FAQS = [
     a: 'Press Ctrl K (Cmd K on a Mac) on any page, or tap Search tools in the header, then type part of a name like pdf or password. Arrow keys move through the matches and Enter opens the tool. The search box on this page filters the full list the same way.',
   },
   {
+    q: 'Can I paste a screenshot straight into a tool?',
+    a: 'Yes. On any image or PDF tool, press Ctrl+V (Cmd+V on a Mac) to paste a screenshot or a copied file directly, with no need to save it first. Pasting into a text box still works as normal, and the pasted file never leaves your browser.',
+  },
+  {
     q: 'Which tool should I start with?',
     a: 'The Word Counter is our most popular tool. Writers and students use it to check word counts, reading time and keyword density. Developers usually start with the JSON Formatter, and anyone setting up accounts can use the Password Generator.',
   },
