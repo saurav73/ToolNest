@@ -29,7 +29,11 @@ const FAQS = [
   },
   {
     q: 'Can I convert several images at once?',
-    a: 'Yes. Drop several JPG, PNG or WebP images and they all convert with the same target format, quality and resize settings. Each converted image downloads on its own, or all of them together as one ZIP file.',
+    a: 'Yes. Drop several JPG, PNG, WebP, GIF or BMP images and they all convert with the same target format, quality and resize settings. Each converted image downloads on its own, or all of them together as one ZIP file.',
+  },
+  {
+    q: 'Can I convert a GIF or BMP image?',
+    a: 'Yes. GIF and BMP files are accepted as input and convert to JPG, PNG or WebP, one at a time or in a batch. An animated GIF converts its first frame only, since JPG, PNG and WebP here are still images. BMP files are usually very large, so converting one to JPG or WebP often shrinks it a lot.',
   },
   {
     q: 'Is my image uploaded for conversion?',
@@ -39,11 +43,12 @@ const FAQS = [
 
 const CONTENT = (
   <>
-    <h2>Convert between JPG, PNG and WebP</h2>
+    <h2>Convert JPG, PNG, WebP, GIF and BMP images</h2>
     <p>
       Different jobs need different formats: a form that only accepts JPG, a design
       tool that wants PNG, a website that loads fastest with WebP. This converter
-      switches between the three formats instantly in your browser, shows the size
+      takes JPG, PNG, WebP, GIF and BMP images and writes JPG, PNG or WebP,
+      instantly in your browser, shows the size
       change, and downloads the converted file. Drop several images at once and
       they convert with the same settings, with one ZIP download for the whole
       batch. Converting to JPG or WebP uses
@@ -57,6 +62,8 @@ const CONTENT = (
       <li><strong>JPG:</strong> best for photos, smallest compatible files, no transparency.</li>
       <li><strong>PNG:</strong> lossless, supports transparency, best for graphics and anything you will edit again.</li>
       <li><strong>WebP:</strong> modern all-rounder with the smallest files, ideal for web use.</li>
+      <li><strong>GIF (input only):</strong> older graphics format; an animated GIF converts its first frame.</li>
+      <li><strong>BMP (input only):</strong> uncompressed Windows bitmap, usually huge; convert to JPG or WebP to shrink it.</li>
     </ul>
     <p>
       File still too big afterwards? Run it through the{' '}
@@ -181,10 +188,10 @@ export default function ImageConverter() {
     }
     setFile(null);
     setImg(null);
-    const accepted = list.filter((f) => ['image/jpeg', 'image/png', 'image/webp'].includes(f.type)
-      || /\.(jpe?g|png|webp)$/i.test(f.name));
+    const accepted = list.filter((f) => ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/x-ms-bmp'].includes(f.type)
+      || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name));
     if (!accepted.length) {
-      setError('None of those files are JPG, PNG or WebP images. This converter handles those three formats in any direction.');
+      setError('None of those files are JPG, PNG, WebP, GIF or BMP images. This converter reads those five formats and writes JPG, PNG or WebP.');
       return;
     }
     const loaded = [];
@@ -283,13 +290,13 @@ export default function ImageConverter() {
       slug="image-converter"
       path="/image-converter"
       title="Image Converter: JPG to PNG, PNG to JPG, WebP | ToolNest"
-      description="Convert images between JPG, PNG and WebP formats in your browser. No upload, instant download, your files never leave your device."
+      description="Convert JPG, PNG, WebP, GIF and BMP images to JPG, PNG or WebP in your browser. Batch supported, no upload, files never leave your device."
       h1="Image Converter"
-      intro="Convert any JPG, PNG or WebP image to another format, right in your browser. No upload, no waiting, and you see the new file size before downloading."
+      intro="Convert JPG, PNG, WebP, GIF or BMP images to JPG, PNG or WebP, right in your browser. No upload, no waiting, and you see the new file size before downloading."
       faqs={FAQS}
       content={CONTENT}
     >
-      <FileDrop accept="image/jpeg,image/png,image/webp" multiple onFiles={onFiles} label="Drop images here, or click to choose them (batch supported)" />
+      <FileDrop accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.gif,.bmp" multiple onFiles={onFiles} label="Drop images here, or click to choose them (batch supported)" />
       {error && <div className="message err">{error}</div>}
 
       {file && img && (

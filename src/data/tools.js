@@ -132,8 +132,8 @@ export const TOOLS = [
     path: '/image-converter',
     name: 'Image Converter',
     category: 'Image Tools',
-    blurb: 'Convert images between JPG, PNG and WebP formats right in your browser, with a quality slider for JPG and WebP output, optional resize in the same step, and batch conversion with ZIP download.',
-    keywords: 'jpg to png, png to jpg, webp converter, convert image, resize while converting',
+    blurb: 'Convert JPG, PNG, WebP, GIF and BMP images to JPG, PNG or WebP right in your browser, with a quality slider, optional resize in the same step, and batch conversion with ZIP download.',
+    keywords: 'jpg to png, png to jpg, webp converter, gif to jpg, bmp to jpg, convert image, resize while converting',
   },
   {
     slug: 'png-to-jpg',
