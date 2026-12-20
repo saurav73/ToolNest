@@ -37,7 +37,7 @@ const CONTENT = (
     </p>
     <h2>How to compress an image to 50KB</h2>
     <p>
-      Drop your JPG, PNG or WebP image above. The target is already set to
+      Drop your JPG, PNG, WebP, GIF, BMP or AVIF image above. The target is already set to
       50KB; you can leave the output format on JPEG, which reaches small
       sizes most gracefully for photos. Press Compress to 50KB and the tool
       tests encodes automatically, showing you the achieved size next to the

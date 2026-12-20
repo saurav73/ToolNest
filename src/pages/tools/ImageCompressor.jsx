@@ -65,7 +65,11 @@ const FAQS = [
   },
   {
     q: 'Can I compress several images at once?',
-    a: 'Yes. Drop several JPG, PNG or WebP images and they all compress with the same quality or target size settings. Each compressed image downloads on its own, or all of them together as one ZIP file.',
+    a: 'Yes. Drop several JPG, PNG, WebP, GIF, BMP or AVIF images and they all compress with the same quality or target size settings. Each compressed image downloads on its own, or all of them together as one ZIP file.',
+  },
+  {
+    q: 'Can I compress a GIF, BMP or AVIF image?',
+    a: 'Yes. GIF, BMP and AVIF files are accepted as input, one at a time or in a batch, and compress to the JPG, WebP or PNG output you pick, since browsers cannot write GIF, BMP or AVIF back. An animated GIF compresses its first frame only. BMP files are usually very large, so compressing one to JPG or WebP often shrinks it a lot.',
   },
   {
     q: 'How do I compress an image to 200KB, or another exact size?',
@@ -91,7 +95,7 @@ const CONTENT = (
     <p>
       Large photos straight from a camera or phone can be 5 to 15 megabytes, far too
       big for email, forms and fast web pages. This compressor re-encodes your JPG,
-      PNG or WebP image at the quality you pick, shows the size before and after, and
+      PNG, WebP, GIF, BMP or AVIF image at the quality you pick, shows the size before and after, and
       lets you download the smaller file. Drop several images at once and they
       compress with the same settings, with one ZIP download for the whole batch.
       Nothing is uploaded: the work happens in
@@ -170,7 +174,7 @@ export default function ImageCompressor({
   title = 'Free Image Compressor: Compress JPG, PNG, WebP | ToolNest',
   description = 'Compress JPG and PNG images to an exact size: 20KB, 50KB, 100KB, 200KB or 1MB. Free in your browser, no upload, no sign-up.',
   h1 = 'Image Compressor',
-  intro = 'Shrink JPG, PNG and WebP images two ways: with a simple quality slider, or by setting an exact target size like 200KB and letting the tool find the settings for you. Drop several images at once and they compress with the same settings, with one ZIP download for the batch. Your image is processed on your device and never uploaded, and you see the exact result before downloading.',
+  intro = 'Shrink JPG, PNG, WebP, GIF, BMP and AVIF images two ways: with a simple quality slider, or by setting an exact target size like 200KB and letting the tool find the settings for you. Drop several images at once and they compress with the same settings, with one ZIP download for the batch. Your image is processed on your device and never uploaded, and you see the exact result before downloading.',
   faqs = FAQS,
   content = CONTENT,
   initialTargetKb = null,
@@ -215,10 +219,10 @@ export default function ImageCompressor({
     if (list.length > 1 && allowBatch) {
       setFile(null);
       setImg(null);
-      const accepted = list.filter((f) => ['image/jpeg', 'image/png', 'image/webp'].includes(f.type)
-        || /\.(jpe?g|png|webp)$/i.test(f.name));
+      const accepted = list.filter((f) => ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/x-ms-bmp', 'image/avif'].includes(f.type)
+        || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name));
       if (!accepted.length) {
-        setError('None of those files are JPG, PNG or WebP images. This compressor handles those three formats.');
+        setError('None of those files are JPG, PNG, WebP, GIF, BMP or AVIF images. This compressor handles those six formats.');
         return;
       }
       const loaded = [];
@@ -364,7 +368,7 @@ export default function ImageCompressor({
       faqs={faqs}
       content={content}
     >
-      <FileDrop accept="image/jpeg,image/png,image/webp" multiple={allowBatch} onFiles={onFiles} label={allowBatch ? 'Drop JPG, PNG or WebP images here, or click to choose them (batch supported)' : 'Drop a JPG, PNG or WebP image here, or click to choose one'} />
+      <FileDrop accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.gif,.bmp,.avif" multiple={allowBatch} onFiles={onFiles} label={allowBatch ? 'Drop images here, or click to choose them (batch supported)' : 'Drop an image here, or click to choose one'} />
       {error && <div className="message err">{error}</div>}
 
       {file && img && (

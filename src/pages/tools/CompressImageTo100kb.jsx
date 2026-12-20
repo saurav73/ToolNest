@@ -36,7 +36,7 @@ const CONTENT = (
     </p>
     <h2>How to compress an image to 100KB</h2>
     <p>
-      Drop your JPG, PNG or WebP image into the box above. The 100KB target
+      Drop your JPG, PNG, WebP, GIF, BMP or AVIF image into the box above. The 100KB target
       is preset, and JPEG is the default output; switch to WebP if the file
       is for your own website and you want the best quality at the size.
       Press Compress to 100KB. The tool tests encodes on your device and

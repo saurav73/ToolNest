@@ -124,8 +124,8 @@ export const TOOLS = [
     path: '/image-compressor',
     name: 'Image Compressor',
     category: 'Image Tools',
-    blurb: 'Shrink JPG, PNG and WebP images with a quality slider or an exact target size, and compress a whole batch with one ZIP download.',
-    keywords: 'compress image, reduce image size, image optimizer',
+    blurb: 'Shrink JPG, PNG, WebP, GIF, BMP and AVIF images with a quality slider or an exact target size, and compress a whole batch with one ZIP download.',
+    keywords: 'compress image, reduce image size, image optimizer, compress gif, compress bmp, compress avif',
   },
   {
     slug: 'image-converter',
@@ -188,8 +188,8 @@ export const TOOLS = [
     path: '/image-resizer',
     name: 'Image Resizer',
     category: 'Image Tools',
-    blurb: 'Resize any image to exact pixel dimensions, rotate it 90 degrees or flip it first, with aspect ratio lock, scale presets, one-click social media presets and batch resize with ZIP download.',
-    keywords: 'resize image, image dimensions, shrink picture, instagram size, social media image size, rotate image, flip image',
+    blurb: 'Resize JPG, PNG, WebP, GIF, BMP and AVIF images to exact pixel dimensions, rotate or flip first, with aspect ratio lock, scale presets, one-click social media presets and batch resize with ZIP download.',
+    keywords: 'resize image, image dimensions, shrink picture, instagram size, social media image size, rotate image, flip image, resize gif, resize bmp, resize avif',
   },
   {
     slug: 'merge-pdf',

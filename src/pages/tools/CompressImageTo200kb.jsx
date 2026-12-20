@@ -37,7 +37,7 @@ const CONTENT = (
     </p>
     <h2>How to compress an image to 200KB</h2>
     <p>
-      Drop your JPG, PNG or WebP image above; the 200KB target is already
+      Drop your JPG, PNG, WebP, GIF, BMP or AVIF image above; the 200KB target is already
       set. Press Compress to 200KB and the tool tests encodes on your
       device, searching for the highest quality that fits. The result shows
       the achieved size next to the target and the percentage saved.
