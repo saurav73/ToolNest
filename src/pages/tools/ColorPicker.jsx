@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import ToolLayout from '../../components/ToolLayout.jsx';
 import CopyButton from '../../components/CopyButton.jsx';
+import FileDrop from '../../components/FileDrop.jsx';
+import { loadImageFromFile } from '../../lib/files.js';
 
 const FAQS = [
   {
@@ -20,6 +22,10 @@ const FAQS = [
     a: 'Pick a harmony below the shades and tints. Complementary pairs your color with its opposite on the wheel, analogous stays with its neighbors for a calm set, triadic spaces three colors evenly, split complementary softens the contrast, tetradic uses two complementary pairs, and monochromatic varies only lightness. Click any swatch to make it the picked color, or copy the whole palette at once.',
   },
   {
+    q: 'Can I pick a color from an image?',
+    a: 'Yes. Drop, choose or paste an image (JPG, PNG, WebP, GIF, BMP or AVIF) in the image section and click any spot on it: that pixel becomes the picked color, with its HEX, RGB and HSL values above. The tool also extracts the eight dominant colors of the image as a ready-made palette, each with its share of the picture. The image is read in your browser only and never uploaded.',
+  },
+  {
     q: 'Can I use the colors in my own design?',
     a: 'Yes. Every value shown is a plain color code with no license attached: HEX, RGB and HSL values are facts, not creative work. Copy any of them straight into CSS, a design tool or a slide deck.',
   },
@@ -33,13 +39,16 @@ const CONTENT = (
       shows the matching HEX, RGB and HSL values, a set of shades and tints,
       matching color harmonies, and the text color that stays readable on top
       of it. Everything runs in your browser, so you can experiment freely while
-      working on a site, a slide deck, a brand palette or a social post.
+      working on a site, a slide deck, a brand palette or a social post. You can
+      also drop in a photo or screenshot, click any pixel to pick its exact
+      color, and get the eight dominant colors of the image as a palette.
     </p>
     <h2>How to use the color picker</h2>
     <ul>
       <li><strong>Pick visually:</strong> use the color swatch to explore, then fine-tune with the hex box or the RGB sliders. All three formats stay in sync.</li>
       <li><strong>Copy any format:</strong> each value has a copy button, so you can drop #3B82F6, rgb(59, 130, 246) or hsl(217, 91%, 60%) straight into your CSS.</li>
       <li><strong>Build a palette:</strong> the shades row darkens your color toward black and the tints row lightens it toward white, giving you ready-made variants for backgrounds, borders and hover states. The harmony picker below builds a matching set from the color wheel, so you can pick an accent that actually goes with your brand color.</li>
+      <li><strong>Pick from an image:</strong> drop, choose or paste a photo or screenshot, then click any spot to sample that pixel. The dominant-color palette under the image lists the main colors with their share of the picture, so a brand palette can come straight from a photo you like. Click a palette swatch to use it as the picked color.</li>
       <li><strong>Check readability:</strong> the preview shows your color with the suggested text color on top, so you can judge contrast before shipping a button or banner.</li>
     </ul>
     <h2>Choosing colors that work together</h2>
@@ -136,10 +145,56 @@ function luminance({ r, g, b }) {
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 }
 
+/* Dominant colors of an image: sample pixels, group them into coarse
+   color buckets, then keep the biggest groups that are visually
+   distinct from each other, so the palette is not eight near-identical
+   shades of the background. Returns up to 8 { hex, share } entries. */
+function extractPalette(imageData, count = 8) {
+  const { data, width, height } = imageData;
+  const total = width * height;
+  const step = Math.max(1, Math.floor(total / 20000));
+  const buckets = new Map();
+  let sampled = 0;
+  for (let i = 0; i < total; i += step) {
+    const o = i * 4;
+    if (data[o + 3] < 128) continue; // skip transparent pixels
+    const key = ((data[o] >> 5) << 6) | ((data[o + 1] >> 5) << 3) | (data[o + 2] >> 5);
+    const bucket = buckets.get(key) || { r: 0, g: 0, b: 0, n: 0 };
+    bucket.r += data[o]; bucket.g += data[o + 1]; bucket.b += data[o + 2]; bucket.n += 1;
+    buckets.set(key, bucket);
+    sampled += 1;
+  }
+  if (!sampled) return [];
+  const groups = [...buckets.values()]
+    .map((b) => ({ r: b.r / b.n, g: b.g / b.n, b: b.b / b.n, n: b.n }))
+    .sort((a, b) => b.n - a.n);
+  const picked = [];
+  for (const group of groups) {
+    if (picked.length >= count) break;
+    const distinct = picked.every((p) => {
+      const dr = p.r - group.r, dg = p.g - group.g, db = p.b - group.b;
+      return dr * dr + dg * dg + db * db > 48 * 48;
+    });
+    if (distinct) picked.push(group);
+  }
+  for (const group of groups) { // top up if the image has few distinct colors
+    if (picked.length >= count) break;
+    if (!picked.includes(group)) picked.push(group);
+  }
+  return picked.map((g) => ({
+    hex: rgbToHex({ r: g.r, g: g.g, b: g.b }),
+    share: Math.round((g.n / sampled) * 1000) / 10,
+  }));
+}
+
 export default function ColorPicker() {
   const [hex, setHex] = useState('#3B82F6');
   const [hexInput, setHexInput] = useState('#3B82F6');
   const [harmony, setHarmony] = useState('complementary');
+  const [image, setImage] = useState(null); // { url, name }
+  const [imagePalette, setImagePalette] = useState([]);
+  const [imageError, setImageError] = useState('');
+  const sampleCanvasRef = useRef(null);
 
   const rgb = useMemo(() => hexToRgb(hex) || { r: 59, g: 130, b: 246 }, [hex]);
   const hsl = useMemo(() => rgbToHsl(rgb), [rgb]);
@@ -171,6 +226,41 @@ export default function ColorPicker() {
     setHexInput(rgbToHex({ ...rgb, [key]: n }));
   };
 
+  const onImageFiles = async (files) => {
+    const file = files && files[0];
+    if (!file) return;
+    setImageError('');
+    try {
+      const { img, url } = await loadImageFromFile(file);
+      // Cap the sampling canvas at 1600px: plenty for pixel picking and
+      // palette extraction, and it keeps huge photos fast.
+      const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      sampleCanvasRef.current = canvas;
+      setImagePalette(extractPalette(ctx.getImageData(0, 0, canvas.width, canvas.height)));
+      setImage((prev) => {
+        if (prev) URL.revokeObjectURL(prev.url);
+        return { url, name: file.name };
+      });
+    } catch (err) {
+      setImageError(err.message || 'That file could not be read as an image.');
+    }
+  };
+
+  const pickFromImage = (e) => {
+    const canvas = sampleCanvasRef.current;
+    if (!canvas) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = Math.min(canvas.width - 1, Math.max(0, Math.floor(((e.clientX - rect.left) / rect.width) * canvas.width)));
+    const y = Math.min(canvas.height - 1, Math.max(0, Math.floor(((e.clientY - rect.top) / rect.height) * canvas.height)));
+    const [r, g, b] = canvas.getContext('2d', { willReadFrequently: true }).getImageData(x, y, 1, 1).data;
+    applyHex(rgbToHex({ r, g, b }));
+  };
+
   const rgbStr = `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
   const hslStr = `hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)`;
 
@@ -178,10 +268,10 @@ export default function ColorPicker() {
     <ToolLayout
       slug="color-picker"
       path="/color-picker"
-      title="Color Picker Online: HEX, RGB, HSL Converter Free | ToolNest"
-      description="Pick any color and get its HEX, RGB and HSL values instantly, with shades, tints, color harmonies and contrast-safe text suggestions."
+      title="Color Picker From Image: HEX, RGB, HSL Free | ToolNest"
+      description="Pick a color from any image or by hand and get HEX, RGB and HSL values, the image palette, shades, tints and harmonies. Free, in your browser."
       h1="Color Picker"
-      intro="Pick any color and get its HEX, RGB and HSL values instantly, plus shades, tints, matching color harmonies and the text color that stays readable on top of it."
+      intro="Pick any color by hand or click a pixel in your own image, and get its HEX, RGB and HSL values instantly, plus the image palette, shades, tints and matching color harmonies."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -239,6 +329,40 @@ export default function ColorPicker() {
             <button key={t} type="button" className="btn secondary" onClick={() => applyHex(t)} style={{ background: t, color: luminance(hexToRgb(t)) > 0.179 ? '#111' : '#fff' }}>{t}</button>
           ))}
         </div>
+      </div>
+      <div className="field">
+        <label>Pick a color from an image</label>
+        <FileDrop
+          accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/x-ms-bmp,image/avif,.jpg,.jpeg,.png,.webp,.gif,.bmp,.avif"
+          onFiles={onImageFiles}
+          label="Drop an image here to pick colors from it, or click to choose one"
+        />
+        {imageError && <p className="hint">{imageError}</p>}
+        {image && (
+          <>
+            <p>Click any spot on {image.name} to pick that pixel color.</p>
+            <img
+              src={image.url}
+              alt="Your image, click to pick a color"
+              onClick={pickFromImage}
+              style={{ maxWidth: '100%', maxHeight: 420, cursor: 'crosshair', borderRadius: 8 }}
+            />
+            {imagePalette.length > 0 && (
+              <>
+                <label>Dominant colors in this image</label>
+                <div className="btn-row">
+                  {imagePalette.map((c, i) => (
+                    <button key={c.hex + i} type="button" className="btn secondary" onClick={() => applyHex(c.hex)} title="Use this color" style={{ background: c.hex, color: luminance(hexToRgb(c.hex)) > 0.179 ? '#111' : '#fff' }}>
+                      {c.hex} {c.share}%
+                    </button>
+                  ))}
+                </div>
+                <p>Click a swatch to make it the picked color. The percentage is its share of the image.</p>
+                <CopyButton text={imagePalette.map((c) => c.hex).join(', ')} label="Copy image palette" className="btn secondary" />
+              </>
+            )}
+          </>
+        )}
       </div>
       <div className="field">
         <label>Color harmony</label>
