@@ -83,8 +83,8 @@ export const TOOLS = [
     path: '/slug-generator',
     name: 'Slug Generator',
     category: 'Developer Tools',
-    blurb: 'Turn titles and phrases into clean, URL-friendly slugs ready for blogs and websites, with a one-click option to drop filler words like a, an and the.',
-    keywords: 'url slug, slug maker, permalink generator, remove stop words',
+    blurb: 'Turn titles and phrases into clean, URL-friendly slugs ready for blogs and websites, one or a whole list at once with CSV download, plus a one-click option to drop filler words like a, an and the.',
+    keywords: 'url slug, slug maker, permalink generator, remove stop words, bulk slug generator, slug csv',
   },
   {
     slug: 'text-reverser',

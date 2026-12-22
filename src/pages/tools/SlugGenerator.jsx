@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import ToolLayout from '../../components/ToolLayout.jsx';
 import CopyButton from '../../components/CopyButton.jsx';
+import { downloadBlob } from '../../lib/files.js';
 
 function slugify(text, { separator, lower, removeStopwords }) {
   const cleaned = text
@@ -39,6 +40,10 @@ const FAQS = [
     a: 'Yes. Tick "Remove common words" and the generator drops a, an, the, and, or, of, to, in, on, for, with, by and similar filler words from the slug, while keeping words that change meaning, such as "under" in "under 300 dollars". Numbers and your keywords are always kept.',
   },
   {
+    q: 'Can I make slugs for a whole list of titles at once?',
+    a: 'Yes. Paste one title per line and every line gets its own slug in the same order. Copy them all at once, or download a CSV with the title and slug side by side for a spreadsheet or CMS import. If two titles would produce the same slug, the later ones get a -2, -3 suffix so no two pages clash, unless you untick "Make duplicate slugs unique".',
+  },
+  {
     q: 'Hyphens or underscores?',
     a: 'Hyphens. Google treats hyphens as word separators in URLs, while underscores are treated as joiners, so "fresh-bread-recipe" reads as three words and "fresh_bread_recipe" reads as one long word. This tool offers underscores only for systems that require them.',
   },
@@ -55,7 +60,7 @@ const CONTENT = (
       Type a headline, product name or phrase and this generator produces the URL
       slug for it: lowercase letters and numbers joined by your choice of separator,
       with punctuation, accents and extra spaces handled automatically, and an
-      option to drop filler words like a, an and the. It mirrors
+      option to drop filler words like a, an and the. Paste a whole list, one title per line, and it makes a slug for every line at once, numbering duplicates so they stay unique, ready to copy or download as CSV. It mirrors
       the rules WordPress and most other content systems use, so the slug you copy
       here is the slug your page will actually get.
     </p>
@@ -97,28 +102,48 @@ export default function SlugGenerator() {
   const [separator, setSeparator] = useState('-');
   const [lower, setLower] = useState(true);
   const [removeStopwords, setRemoveStopwords] = useState(false);
+  const [unique, setUnique] = useState(true);
 
-  const slug = useMemo(() => slugify(text, { separator, lower, removeStopwords }), [text, separator, lower, removeStopwords]);
+  const lines = useMemo(() => text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean), [text]);
+  const rows = useMemo(() => {
+    const seen = new Map();
+    return lines.map((title) => {
+      let slug = slugify(title, { separator, lower, removeStopwords });
+      if (unique && slug) {
+        const n = (seen.get(slug) || 0) + 1;
+        seen.set(slug, n);
+        if (n > 1) slug = `${slug}${separator}${n}`;
+      }
+      return { title, slug };
+    });
+  }, [lines, separator, lower, removeStopwords, unique]);
+  const slug = rows.length === 1 ? rows[0].slug : '';
+  const allSlugs = rows.map((r) => r.slug).join('\n');
+  const downloadCsv = () => {
+    const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
+    const csv = ['title,slug', ...rows.map((r) => `${esc(r.title)},${esc(r.slug)}`)].join('\n');
+    downloadBlob(new Blob([csv], { type: 'text/csv' }), 'slugs.csv');
+  };
 
   return (
     <ToolLayout
       slug="slug-generator"
       path="/slug-generator"
       title="Slug Generator: Turn Titles into Clean URLs | ToolNest"
-      description="Turn any title into a clean URL slug, with optional stop word removal, hyphen or underscore separators and accents handled. Free."
+      description="Turn titles into clean URL slugs, one or a whole list at once, with stop word removal and CSV download. Free, private, in your browser."
       h1="Slug Generator"
-      intro="Turn any title or phrase into a clean, URL-friendly slug. Choose hyphens or underscores, keep or drop lowercase, remove common filler words in one click, and copy the result."
+      intro="Turn any title or phrase into a clean, URL-friendly slug, or paste a whole list, one title per line, and get a slug for every line. Choose hyphens or underscores, remove common filler words in one click, then copy the result or download it as CSV."
       faqs={FAQS}
       content={CONTENT}
     >
       <div className="field">
-        <label htmlFor="slug-in">Title or phrase</label>
-        <input
+        <label htmlFor="slug-in">Title or phrase, or a list (one title per line)</label>
+        <textarea
           id="slug-in"
-          type="text"
+          rows={4}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="e.g. 10 Easy Ways to Bake Better Bread at Home!"
+          placeholder={'e.g. 10 Easy Ways to Bake Better Bread at Home!\nPaste more titles, one per line, for bulk slugs.'}
           autoFocus
         />
       </div>
@@ -135,15 +160,24 @@ export default function SlugGenerator() {
           <div className="checks">
             <label><input type="checkbox" checked={lower} onChange={(e) => setLower(e.target.checked)} /> Lowercase the slug</label>
             <label><input type="checkbox" checked={removeStopwords} onChange={(e) => setRemoveStopwords(e.target.checked)} /> Remove common words (a, an, the, and, of, for...)</label>
+            <label><input type="checkbox" checked={unique} onChange={(e) => setUnique(e.target.checked)} /> Make duplicate slugs unique (-2, -3)</label>
           </div>
         </div>
       </div>
-      <div className="field">
-        <label htmlFor="slug-out">Your slug</label>
-        <input id="slug-out" type="text" className="mono" value={slug} readOnly placeholder="your-slug-will-appear-here" aria-label="Generated slug" />
-      </div>
+      {rows.length > 1 ? (
+        <div className="field">
+          <label htmlFor="slug-out">Your slugs ({rows.length})</label>
+          <textarea id="slug-out" rows={Math.min(12, rows.length)} className="mono" value={allSlugs} readOnly aria-label="Generated slugs" />
+        </div>
+      ) : (
+        <div className="field">
+          <label htmlFor="slug-out">Your slug</label>
+          <input id="slug-out" type="text" className="mono" value={slug} readOnly placeholder="your-slug-will-appear-here" aria-label="Generated slug" />
+        </div>
+      )}
       <div className="btn-row">
-        <CopyButton text={slug} label="Copy slug" />
+        <CopyButton text={rows.length > 1 ? allSlugs : slug} label={rows.length > 1 ? 'Copy all slugs' : 'Copy slug'} />
+        {rows.length > 1 && <button type="button" className="btn secondary" onClick={downloadCsv}>Download CSV (title, slug)</button>}
         <button type="button" className="btn ghost" onClick={() => setText('')} disabled={!text}>Clear</button>
       </div>
     </ToolLayout>
