@@ -39,10 +39,81 @@ export function swapExt(name, ext) {
   return `${base}.${ext}`;
 }
 
+const SVG_UNIT_PX = { px: 1, pt: 96 / 72, pc: 16, mm: 96 / 25.4, cm: 96 / 2.54, in: 96 };
+
+function svgAttr(tag, name) {
+  const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'i'));
+  return m ? (m[1] ?? m[2]) : null;
+}
+
+function svgLengthPx(value) {
+  if (!value) return null;
+  const m = String(value).trim().match(/^(\d*\.?\d+)\s*(px|pt|pc|mm|cm|in)?$/i);
+  if (!m) return null; // percentages and em/rem have no fixed pixel size
+  const px = parseFloat(m[1]) * (SVG_UNIT_PX[(m[2] || 'px').toLowerCase()] || 1);
+  return px > 0 ? px : null;
+}
+
+/**
+ * Work out the pixel size an SVG should be rasterized at. Many SVGs carry
+ * only a viewBox, and browsers then report a tiny default size (often
+ * 300x150), which would make a blurry PNG out of a crisp vector. Vectors
+ * scale for free, so render at 1024px on the longest side, or the SVG's
+ * own size when that is larger, capped at 4096px to bound canvas memory.
+ * Returns null when the text has no <svg> root.
+ */
+export function svgRasterSize(text) {
+  const tagMatch = String(text || '').match(/<svg\b[^>]*>/i);
+  if (!tagMatch) return null;
+  const tag = tagMatch[0];
+  let w = svgLengthPx(svgAttr(tag, 'width'));
+  let h = svgLengthPx(svgAttr(tag, 'height'));
+  const vb = (svgAttr(tag, 'viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  const vbW = vb.length === 4 && vb[2] > 0 ? vb[2] : null;
+  const vbH = vb.length === 4 && vb[3] > 0 ? vb[3] : null;
+  if (w && !h && vbW && vbH) h = (w * vbH) / vbW;
+  if (h && !w && vbW && vbH) w = (h * vbW) / vbH;
+  if (!w || !h) { w = vbW; h = vbH; }
+  if (!w || !h) { w = 1024; h = 1024; }
+  const longest = Math.max(w, h);
+  const scale = longest < 1024 ? 1024 / longest : longest > 4096 ? 4096 / longest : 1;
+  return {
+    width: Math.max(1, Math.round(w * scale)),
+    height: Math.max(1, Math.round(h * scale)),
+    viewBox: vbW && vbH ? `${vb[0]} ${vb[1]} ${vb[2]} ${vb[3]}` : `0 0 ${w} ${h}`,
+  };
+}
+
+/** True for SVG files (vector logos and icons). */
+export function isSvgFile(file) {
+  return (file && file.type === 'image/svg+xml') || /\.svg$/i.test((file && file.name) || '');
+}
+
+/**
+ * Rewrite an SVG's root width/height (adding a viewBox when missing) so the
+ * browser rasterizes it at the size from svgRasterSize instead of a tiny
+ * default. Loaded through an <img>, SVG scripts never run and external
+ * references stay blocked, so this stays safe and fully local.
+ */
+export async function svgFileToRasterBlob(file) {
+  const text = await file.text();
+  const size = svgRasterSize(text);
+  if (!size) return file;
+  const rewritten = text.replace(/<svg\b[^>]*>/i, (tag) => {
+    let out = tag
+      .replace(/\bwidth\s*=\s*(?:"[^"]*"|'[^']*')/i, '')
+      .replace(/\bheight\s*=\s*(?:"[^"]*"|'[^']*')/i, '');
+    if (!/\bviewBox\s*=/i.test(out)) out = out.replace(/<svg\b/i, `<svg viewBox="${size.viewBox}"`);
+    return out.replace(/<svg\b/i, `<svg width="${size.width}" height="${size.height}"`);
+  });
+  return new Blob([rewritten], { type: 'image/svg+xml' });
+}
+
 /** Load an image file into an HTMLImageElement. Caller should revoke `url` when done. */
-export function loadImageFromFile(file) {
+export async function loadImageFromFile(file) {
+  const source = isSvgFile(file) ? await svgFileToRasterBlob(file).catch(() => file) : file;
   return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
+    const url = URL.createObjectURL(source);
     const img = new Image();
     img.onload = () => resolve({ img, url });
     img.onerror = () => {

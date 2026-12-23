@@ -29,11 +29,15 @@ const FAQS = [
   },
   {
     q: 'Can I convert several images at once?',
-    a: 'Yes. Drop several JPG, PNG, WebP, GIF or BMP images and they all convert with the same target format, quality and resize settings. Each converted image downloads on its own, or all of them together as one ZIP file.',
+    a: 'Yes. Drop several JPG, PNG, WebP, GIF, BMP or SVG images and they all convert with the same target format, quality and resize settings. Each converted image downloads on its own, or all of them together as one ZIP file.',
   },
   {
     q: 'Can I convert a GIF or BMP image?',
     a: 'Yes. GIF and BMP files are accepted as input and convert to JPG, PNG or WebP, one at a time or in a batch. An animated GIF converts its first frame only, since JPG, PNG and WebP here are still images. BMP files are usually very large, so converting one to JPG or WebP often shrinks it a lot.',
+  },
+  {
+    q: 'Can I convert an SVG logo or icon to PNG or JPG?',
+    a: 'Yes. SVG files are accepted as input, one at a time or in a batch, and convert to PNG, JPG or WebP. Because an SVG is a vector, it is rendered crisply at 1024 pixels on its longest side (or its own size when that is larger) instead of the tiny default some browsers use, and the max width field can shrink it further in the same step. PNG and WebP keep the transparent background; JPG fills it with white. An SVG that links to outside fonts or images may render without those parts, since browsers block external references for safety.',
   },
   {
     q: 'Is my image uploaded for conversion?',
@@ -43,11 +47,11 @@ const FAQS = [
 
 const CONTENT = (
   <>
-    <h2>Convert JPG, PNG, WebP, GIF and BMP images</h2>
+    <h2>Convert JPG, PNG, WebP, GIF, BMP and SVG images</h2>
     <p>
       Different jobs need different formats: a form that only accepts JPG, a design
       tool that wants PNG, a website that loads fastest with WebP. This converter
-      takes JPG, PNG, WebP, GIF and BMP images and writes JPG, PNG or WebP,
+      takes JPG, PNG, WebP, GIF, BMP and SVG images and writes JPG, PNG or WebP,
       instantly in your browser, shows the size
       change, and downloads the converted file. Drop several images at once and
       they convert with the same settings, with one ZIP download for the whole
@@ -64,6 +68,7 @@ const CONTENT = (
       <li><strong>WebP:</strong> modern all-rounder with the smallest files, ideal for web use.</li>
       <li><strong>GIF (input only):</strong> older graphics format; an animated GIF converts its first frame.</li>
       <li><strong>BMP (input only):</strong> uncompressed Windows bitmap, usually huge; convert to JPG or WebP to shrink it.</li>
+      <li><strong>SVG (input only):</strong> vector logos and icons; rendered crisply at 1024 pixels on the longest side, transparency kept in PNG and WebP.</li>
     </ul>
     <p>
       File still too big afterwards? Run it through the{' '}
@@ -188,10 +193,10 @@ export default function ImageConverter() {
     }
     setFile(null);
     setImg(null);
-    const accepted = list.filter((f) => ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/x-ms-bmp'].includes(f.type)
-      || /\.(jpe?g|png|webp|gif|bmp)$/i.test(f.name));
+    const accepted = list.filter((f) => ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/x-ms-bmp', 'image/svg+xml'].includes(f.type)
+      || /\.(jpe?g|png|webp|gif|bmp|svg)$/i.test(f.name));
     if (!accepted.length) {
-      setError('None of those files are JPG, PNG, WebP, GIF or BMP images. This converter reads those five formats and writes JPG, PNG or WebP.');
+      setError('None of those files are JPG, PNG, WebP, GIF, BMP or SVG images. This converter reads those six formats and writes JPG, PNG or WebP.');
       return;
     }
     const loaded = [];
@@ -290,13 +295,13 @@ export default function ImageConverter() {
       slug="image-converter"
       path="/image-converter"
       title="Image Converter: JPG to PNG, PNG to JPG, WebP | ToolNest"
-      description="Convert JPG, PNG, WebP, GIF and BMP images to JPG, PNG or WebP in your browser. Batch supported, no upload, files never leave your device."
+      description="Convert JPG, PNG, WebP, GIF, BMP and SVG images to JPG, PNG or WebP in your browser. Batch supported, no upload, files stay on your device."
       h1="Image Converter"
-      intro="Convert JPG, PNG, WebP, GIF or BMP images to JPG, PNG or WebP, right in your browser. No upload, no waiting, and you see the new file size before downloading."
+      intro="Convert JPG, PNG, WebP, GIF, BMP or SVG images to JPG, PNG or WebP, right in your browser. SVG logos render crisply at 1024 pixels, with no upload and the new file size shown before downloading."
       faqs={FAQS}
       content={CONTENT}
     >
-      <FileDrop accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,.gif,.bmp" multiple onFiles={onFiles} label="Drop images here, or click to choose them (batch supported)" />
+      <FileDrop accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/svg+xml,.gif,.bmp,.svg" multiple onFiles={onFiles} label="Drop images here, or click to choose them (batch supported)" />
       {error && <div className="message err">{error}</div>}
 
       {file && img && (

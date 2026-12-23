@@ -57,11 +57,11 @@ const FAQS = [
   },
   {
     q: 'Does resizing change the file format?',
-    a: 'Mostly. JPG stays JPG, PNG stays PNG and WebP stays WebP. GIF, BMP and AVIF images are accepted too, but browsers cannot write those formats back, so they download as PNG, which keeps transparency and loses nothing. An animated GIF resizes its first frame only. To pick a different output format, use the Image Converter after resizing.',
+    a: 'Mostly. JPG stays JPG, PNG stays PNG and WebP stays WebP. GIF, BMP, AVIF and SVG images are accepted too, but browsers cannot write those formats back, so they download as PNG, which keeps transparency and loses nothing. An animated GIF resizes its first frame only, and an SVG logo is rendered crisply at 1024 pixels on its longest side before resizing, so small sizes stay sharp. To pick a different output format, use the Image Converter after resizing.',
   },
   {
     q: 'Can I resize several images at once?',
-    a: 'Yes. Drop several JPG, PNG, WebP, GIF, BMP or AVIF images and they all resize with the same settings: with the aspect ratio lock on, every image is resized to the width you set while keeping its own proportions, and with the lock off, every image gets the exact width and height you set. Each resized image downloads on its own, or all of them together as one ZIP file.',
+    a: 'Yes. Drop several JPG, PNG, WebP, GIF, BMP, AVIF or SVG images and they all resize with the same settings: with the aspect ratio lock on, every image is resized to the width you set while keeping its own proportions, and with the lock off, every image gets the exact width and height you set. Each resized image downloads on its own, or all of them together as one ZIP file.',
   },
   {
     q: 'Can I rotate or flip an image while resizing it?',
@@ -80,7 +80,7 @@ const CONTENT = (
       Lock the aspect ratio to keep proportions perfect, use the percentage presets
       for quick scaling, jump straight to a social media preset (Instagram, Facebook,
       YouTube and more) for exact platform dimensions, and download the result in
-      the original format (GIF, BMP and AVIF download as PNG). Drop several images at once and they resize with the
+      the original format (GIF, BMP, AVIF and SVG download as PNG). Drop several images at once and they resize with the
       same settings, with one ZIP download for the whole batch.
     </p>
     <h2>Resizing versus compressing</h2>
@@ -216,10 +216,10 @@ export default function ImageResizer() {
     if (list.length > 1) {
       setFile(null);
       setImg(null);
-      const accepted = list.filter((f) => ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/x-ms-bmp', 'image/avif'].includes(f.type)
-        || /\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(f.name));
+      const accepted = list.filter((f) => ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp', 'image/x-ms-bmp', 'image/avif', 'image/svg+xml'].includes(f.type)
+        || /\.(jpe?g|png|webp|gif|bmp|avif|svg)$/i.test(f.name));
       if (!accepted.length) {
-        setError('None of those files are JPG, PNG, WebP, GIF, BMP or AVIF images. This resizer handles those six formats.');
+        setError('None of those files are JPG, PNG, WebP, GIF, BMP, AVIF or SVG images. This resizer handles those seven formats.');
         return;
       }
       const loaded = [];
@@ -373,13 +373,13 @@ export default function ImageResizer() {
       slug="image-resizer"
       path="/image-resizer"
       title="Image Resizer: Rotate, Flip and Resize Images | ToolNest"
-      description="Resize, rotate or flip JPG, PNG, WebP, GIF, BMP and AVIF images to exact pixels, with aspect ratio lock. In your browser, no upload."
+      description="Resize, rotate or flip JPG, PNG, WebP, GIF, BMP, AVIF and SVG images to exact pixels, with aspect ratio lock. In your browser, no upload."
       h1="Image Resizer"
       intro="Resize any image to exact pixel dimensions, rotate it 90 degrees or flip it first if it came out sideways, with an aspect ratio lock so nothing gets stretched, plus one-click scale and social media presets. Drop several images at once and they resize with the same settings, with one ZIP download for the batch. All in your browser, nothing uploaded."
       faqs={FAQS}
       content={CONTENT}
     >
-      <FileDrop accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,.gif,.bmp,.avif" multiple onFiles={onFiles} label="Drop images here, or click to choose them (batch supported)" />
+      <FileDrop accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/avif,image/svg+xml,.gif,.bmp,.avif,.svg" multiple onFiles={onFiles} label="Drop images here, or click to choose them (batch supported)" />
       {error && <div className="message err">{error}</div>}
 
       {file && img && (
