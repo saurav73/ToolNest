@@ -3,7 +3,7 @@ import ToolLayout from '../../components/ToolLayout.jsx';
 import CopyButton from '../../components/CopyButton.jsx';
 import { downloadBlob } from '../../lib/files.js';
 import {
-  tokenizeWords, countSentences, countParagraphs, topKeywords, formatDuration,
+  tokenizeWords, countSentences, countParagraphs, topKeywordPhrases, formatDuration,
   totalSyllables, fleschReadingEase, fleschKincaidGrade, readingEaseLabel,
 } from '../../lib/text.js';
 
@@ -18,7 +18,7 @@ const FAQS = [
   },
   {
     q: 'What is keyword density and why does it matter?',
-    a: 'Keyword density is how often a word appears as a percentage of the total words. Writers and SEO specialists watch it to make sure an important term appears often enough to be noticed, but not so often that the text reads unnaturally. The table shows your top 10 keywords with common filler words removed.',
+    a: 'Keyword density is how often a word or phrase appears as a percentage of the total words. Writers and SEO specialists watch it to make sure an important term appears often enough to be noticed, but not so often that the text reads unnaturally. Use the 1, 2 and 3 word buttons above the table to check single keywords or repeated phrases, and untick Exclude common words if you want filler words like "the" and "and" included.',
   },
   {
     q: 'What do the readability scores mean?',
@@ -30,7 +30,7 @@ const FAQS = [
   },
   {
     q: 'Can I download my word count results?',
-    a: 'Yes. The Download report button saves a plain text file with every count on the page, including reading and speaking time, both readability scores and the full top 10 keyword density table, so you can attach it to an assignment or keep it with a draft.',
+    a: 'Yes. The Download report button saves a plain text file with every count on the page, including reading and speaking time, both readability scores and the keyword density table for the phrase length you picked, so you can attach it to an assignment or keep it with a draft.',
   },
   {
     q: 'Is my text saved or uploaded anywhere?',
@@ -47,8 +47,10 @@ const CONTENT = (
       without spaces, sentences, paragraphs, estimated reading time and speaking
       time, the average word length, and two readability scores, the Flesch
       reading ease and the Flesch-Kincaid grade level. Below the counts, the
-      keyword density table shows your 10 most used meaningful words, so you can
-      spot repetition and check that your key terms get the attention they deserve.
+      keyword density table shows your 10 most used meaningful words, and the
+      buttons above it switch the table to repeated 2 word or 3 word phrases, so
+      you can spot repetition and check that your key terms and key phrases get
+      the attention they deserve.
       Download the full report as a text file when you need to keep the numbers
       with a draft. Your draft is saved automatically in your browser only, so
       closing the tab never loses it.
@@ -78,8 +80,11 @@ const CONTENT = (
       punctuation such as periods, question marks and exclamation marks, and
       paragraphs come from the blank lines between blocks of text. Reading time and
       speaking time are simple divisions of the word total by an average speed, and
-      the keyword table counts how often each meaningful word occurs, then converts
-      that count into a percentage of the whole text. Because the calculation
+      the keyword table counts how often each meaningful word or phrase occurs,
+      then converts that count into a percentage of the whole text. Phrases are
+      counted inside sentences only, never across a full stop, and phrases that
+      start or end with a common word are left out unless you untick the common
+      words option. Because the calculation
       repeats on every keystroke, the numbers always describe the exact text in the
       box, with no button to press and no page to reload. That instant feedback is
       what makes the counter useful while you are still drafting: delete a sentence
@@ -117,6 +122,8 @@ const CONTENT = (
 );
 
 export default function WordCounter() {
+  const [phraseLength, setPhraseLength] = useState(1);
+  const [excludeCommon, setExcludeCommon] = useState(true);
   const [text, setText] = useState(() => {
     try {
       return localStorage.getItem('toolnest:word-counter') || '';
@@ -155,9 +162,9 @@ export default function WordCounter() {
       readingEase: ease == null ? 'N/A' : Math.round(ease),
       easeLabel: readingEaseLabel(ease),
       gradeLevel: grade == null ? 'N/A' : grade.toFixed(1),
-      keywords: topKeywords(words, wordCount, 10),
+      keywords: topKeywordPhrases(text, wordCount, 10, { phraseLength, excludeCommon }),
     };
-  }, [text]);
+  }, [text, phraseLength, excludeCommon]);
 
   const summary = `Words: ${stats.words}\nCharacters: ${stats.chars}\nSentences: ${stats.sentences}\nParagraphs: ${stats.paragraphs}\nReading time: ${formatDuration(stats.readingSecs)}\nSpeaking time: ${formatDuration(stats.speakingSecs)}\nReading ease: ${stats.readingEase}${stats.easeLabel ? ` (${stats.easeLabel})` : ''}\nGrade level: ${stats.gradeLevel}`;
 
@@ -179,7 +186,7 @@ export default function WordCounter() {
   const downloadReport = () => {
     const lines = ['Word count report', '-------------------', summary];
     if (stats.keywords.length > 0) {
-      lines.push('', 'Keyword density (top 10)');
+      lines.push('', `Keyword density (top 10, ${phraseLength} word${phraseLength > 1 ? ' phrases' : ''})`);
       stats.keywords.forEach((k, i) => {
         lines.push(`${i + 1}. ${k.word} - ${k.count} (${k.density.toFixed(1)}%)`);
       });
@@ -192,9 +199,9 @@ export default function WordCounter() {
       slug="word-counter"
       path="/word-counter"
       title="Free Word Counter + Readability Score Online | ToolNest"
-      description="Count words, sentences and characters free online, with keyword density and readability scores. Upload a .txt file or download a report."
+      description="Count words free online with readability scores and keyword density for 1, 2 or 3 word phrases. Upload a .txt file or download a report."
       h1="Word Counter"
-      intro="Count words online free as you type, upload a .txt file, or download a full report: characters, sentences, paragraphs, reading and speaking time, readability scores and keyword density. Completely private: your text never leaves your browser."
+      intro="Count words online free as you type, upload a .txt file, or download a full report: characters, sentences, paragraphs, reading and speaking time, readability scores and keyword density for single words or 2 and 3 word phrases. Completely private: your text never leaves your browser."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -234,9 +241,39 @@ export default function WordCounter() {
         <button type="button" className="btn ghost" onClick={() => setText('')} disabled={!text}>Clear text</button>
       </div>
 
-      {stats.keywords.length > 0 && (
+      {stats.words > 0 && (
         <>
-          <h3 style={{ marginTop: 24 }}>Keyword density: your top 10 words</h3>
+          <h3 style={{ marginTop: 24 }}>
+            Keyword density: your top 10 {phraseLength === 1 ? 'words' : `${phraseLength} word phrases`}
+          </h3>
+          <div className="btn-row" role="group" aria-label="Keyword phrase length">
+            {[1, 2, 3].map((n) => (
+              <button
+                key={n}
+                type="button"
+                className="btn secondary"
+                aria-pressed={phraseLength === n}
+                onClick={() => setPhraseLength(n)}
+                style={phraseLength === n ? { outline: '2px solid #111', outlineOffset: 2 } : undefined}
+              >
+                {n} word{n > 1 ? ' phrases' : ''}
+              </button>
+            ))}
+          </div>
+          <div className="checks" style={{ marginTop: 10 }}>
+            <label>
+              <input
+                type="checkbox"
+                checked={excludeCommon}
+                onChange={(e) => setExcludeCommon(e.target.checked)}
+              />
+              Exclude common words
+            </label>
+          </div>
+          {stats.keywords.length === 0 && (
+            <p>No {phraseLength === 1 ? 'keywords' : 'phrases'} to show yet. Add more text, or untick Exclude common words.</p>
+          )}
+          {stats.keywords.length > 0 && (
           <div className="table-wrap">
             <table>
               <thead>
@@ -253,6 +290,7 @@ export default function WordCounter() {
               </tbody>
             </table>
           </div>
+          )}
         </>
       )}
     </ToolLayout>

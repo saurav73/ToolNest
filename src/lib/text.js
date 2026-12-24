@@ -45,7 +45,37 @@ export function wordCounts(tokens) {
   return map;
 }
 
-/** Top keywords by frequency, stopwords removed, as [{word, count, density}]. */
+/**
+ * Top keywords or keyword phrases by frequency, as [{word, count, density}].
+ * phraseLength is 1, 2 or 3. Phrases never cross a sentence or line break.
+ * With excludeCommon on (the default), single common words are dropped, and
+ * phrases starting or ending with a common word are dropped too, while a
+ * common word inside a phrase (such as "tools for writers") is kept.
+ * Density is occurrences as a percentage of the total word count.
+ */
+export function topKeywordPhrases(text, total, limit = 10, options = {}) {
+  const phraseLength = [1, 2, 3].includes(options.phraseLength) ? options.phraseLength : 1;
+  const excludeCommon = options.excludeCommon !== false;
+  const map = new Map();
+  for (const segment of (text || '').split(/[.!?;\n]+/)) {
+    const tokens = tokenizeWords(segment);
+    for (let i = 0; i + phraseLength <= tokens.length; i += 1) {
+      const words = tokens.slice(i, i + phraseLength);
+      if (excludeCommon) {
+        if (phraseLength === 1 && (STOPWORDS.has(words[0]) || words[0].length <= 1)) continue;
+        if (phraseLength > 1 && (STOPWORDS.has(words[0]) || STOPWORDS.has(words[words.length - 1]))) continue;
+      }
+      const phrase = words.join(' ');
+      map.set(phrase, (map.get(phrase) || 0) + 1);
+    }
+  }
+  return [...map.entries()]
+    .map(([word, count]) => ({ word, count, density: total ? (count / total) * 100 : 0 }))
+    .sort((a, b) => b.count - a.count || a.word.localeCompare(b.word))
+    .slice(0, limit);
+}
+
+/** Top single keywords by frequency, stopwords removed, as [{word, count, density}]. */
 export function topKeywords(tokens, total, limit = 10) {
   const map = wordCounts(tokens.filter((t) => !STOPWORDS.has(t) && t.length > 1));
   return [...map.entries()]
