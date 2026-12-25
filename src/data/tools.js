@@ -351,8 +351,8 @@ export const TOOLS = [
     path: '/color-picker',
     name: 'Color Picker',
     category: 'Developer Tools',
-    blurb: 'Pick a color by hand or from any image and get its HEX, RGB and HSL values instantly, with the image palette, shades, tints and harmonies.',
-    keywords: 'color picker, color picker from image, hex color picker, rgb to hex, hsl converter, color palette from image, complementary color, color harmony',
+    blurb: 'Pick a color by hand or from any image and get its HEX, RGB, HSL, HSV and CMYK values instantly, with a WCAG contrast check, image palette, shades, tints and harmonies.',
+    keywords: 'color picker, color picker from image, hex color picker, rgb to hex, hsl converter, hsv converter, cmyk converter, contrast checker, wcag contrast, color palette from image, complementary color, color harmony',
   },
 ];
 

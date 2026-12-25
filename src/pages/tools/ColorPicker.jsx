@@ -26,8 +26,16 @@ const FAQS = [
     a: 'Yes. Drop, choose or paste an image (JPG, PNG, WebP, GIF, BMP or AVIF) in the image section and click any spot on it: that pixel becomes the picked color, with its HEX, RGB and HSL values above. The tool also extracts the eight dominant colors of the image as a ready-made palette, each with its share of the picture. The image is read in your browser only and never uploaded.',
   },
   {
+    q: 'What are the HSV and CMYK values for?',
+    a: 'HSV (also called HSB) describes a color by hue, saturation and value, the same model most design tools use in their color panels, so it is the value to type into Photoshop, Figma or Canva. CMYK is the print model: cyan, magenta, yellow and black ink percentages for flyers, packaging and other printed work. Both are shown with copy buttons next to HEX, RGB and HSL.',
+  },
+  {
+    q: 'What contrast ratio do I need for readable text?',
+    a: 'The contrast panel shows your color against white and against black, graded to the WCAG accessibility standard. Normal text needs at least 4.5 to 1 for AA and 7 to 1 for AAA. Large text (about 18pt, or 14pt bold) needs 3 to 1 for AA and 4.5 to 1 for AAA. If your color fails with both white and black text, use a darker shade of it for text instead.',
+  },
+  {
     q: 'Can I use the colors in my own design?',
-    a: 'Yes. Every value shown is a plain color code with no license attached: HEX, RGB and HSL values are facts, not creative work. Copy any of them straight into CSS, a design tool or a slide deck.',
+    a: 'Yes. Every value shown is a plain color code with no license attached: HEX, RGB, HSL, HSV and CMYK values are facts, not creative work. Copy any of them straight into CSS, a design tool or a slide deck.',
   },
 ];
 
@@ -36,7 +44,7 @@ const CONTENT = (
     <h2>Pick a color, get every format at once</h2>
     <p>
       Choose a color with the picker or type a hex code, and this tool instantly
-      shows the matching HEX, RGB and HSL values, a set of shades and tints,
+      shows the matching HEX, RGB, HSL, HSV and CMYK values, a WCAG contrast check against white and black, a set of shades and tints,
       matching color harmonies, and the text color that stays readable on top
       of it. Everything runs in your browser, so you can experiment freely while
       working on a site, a slide deck, a brand palette or a social post. You can
@@ -49,17 +57,17 @@ const CONTENT = (
       <li><strong>Copy any format:</strong> each value has a copy button, so you can drop #3B82F6, rgb(59, 130, 246) or hsl(217, 91%, 60%) straight into your CSS.</li>
       <li><strong>Build a palette:</strong> the shades row darkens your color toward black and the tints row lightens it toward white, giving you ready-made variants for backgrounds, borders and hover states. The harmony picker below builds a matching set from the color wheel, so you can pick an accent that actually goes with your brand color.</li>
       <li><strong>Pick from an image:</strong> drop, choose or paste a photo or screenshot, then click any spot to sample that pixel. The dominant-color palette under the image lists the main colors with their share of the picture, so a brand palette can come straight from a photo you like. Click a palette swatch to use it as the picked color.</li>
-      <li><strong>Check readability:</strong> the preview shows your color with the suggested text color on top, so you can judge contrast before shipping a button or banner.</li>
+      <li><strong>Check readability:</strong> the preview shows your color with the suggested text color on top, and the contrast panel grades it against white and black text to the WCAG AA and AAA bars, so you know before shipping a button or banner whether the text will pass.</li>
     </ul>
     <h2>Choosing colors that work together</h2>
     <ul>
       <li><strong>One dominant color:</strong> pick a single brand color and use its shades and tints for everything else. A page built from one hue always looks more coherent than one built from five unrelated colors.</li>
       <li><strong>Use a harmony for accents:</strong> complementary gives the strongest contrast for a call to action, analogous keeps things calm, and triadic gives three evenly spaced colors for charts or playful brands. Let one color dominate and use the others sparingly.</li>
-      <li><strong>Contrast for text:</strong> body text needs strong contrast against its background. If your brand color is mid-tone, use a dark shade of it for text rather than the color itself.</li>
+      <li><strong>Contrast for text:</strong> body text needs a contrast ratio of at least 4.5 to 1 (WCAG AA). Check the contrast panel: if your brand color fails against both white and black, use a dark shade of it for text rather than the color itself.</li>
       <li><strong>Restraint with brights:</strong> fully saturated colors demand attention, so reserve them for the one action you want people to take, and keep backgrounds muted.</li>
       <li><strong>Test in grayscale:</strong> if your design still reads clearly with the color removed, its structure is sound. Color should reinforce hierarchy, not carry it alone.</li>
     </ul>
-    <h2>HEX, RGB and HSL conversions, explained</h2>
+    <h2>HEX, RGB, HSL, HSV and CMYK conversions, explained</h2>
     <p>
       Converting between formats is pure arithmetic. HEX splits into three pairs
       of digits, each pair being one channel in base 16: #3B82F6 means red 59,
@@ -68,7 +76,15 @@ const CONTENT = (
       distance from gray, and lightness as the distance from black to white.
       That is why HSL is the easiest format for adjustments: raise lightness for
       a tint, lower it for a shade, and shift hue to move around the wheel, all
-      without touching three separate channels.
+      without touching three separate channels. HSV keeps the same hue but
+      measures value, the brightness of the strongest channel, which is the
+      model design tool color panels use. CMYK flips the idea for print: it
+      gives the cyan, magenta, yellow and black ink percentages a printer
+      lays down, so a screen color can be matched on paper. The contrast
+      panel uses relative luminance, how bright a color appears to the eye,
+      to grade white and black text on your color against the WCAG bars:
+      4.5 to 1 for normal text at AA, 7 to 1 at AAA, and 3 to 1 or 4.5 to 1
+      for large text.
     </p>
   </>
 );
@@ -144,6 +160,39 @@ function luminance({ r, g, b }) {
   };
   return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
 }
+
+function rgbToHsv({ r, g, b }) {
+  const rn = r / 255, gn = g / 255, bn = b / 255;
+  const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+  const d = max - min;
+  let h = 0;
+  if (d) {
+    if (max === rn) h = ((gn - bn) / d + (gn < bn ? 6 : 0)) * 60;
+    else if (max === gn) h = ((bn - rn) / d + 2) * 60;
+    else h = ((rn - gn) / d + 4) * 60;
+  }
+  return { h: Math.round(h), s: Math.round(max ? (d / max) * 100 : 0), v: Math.round(max * 100) };
+}
+
+function rgbToCmyk({ r, g, b }) {
+  const rn = r / 255, gn = g / 255, bn = b / 255;
+  const k = 1 - Math.max(rn, gn, bn);
+  if (k === 1) return { c: 0, m: 0, y: 0, k: 100 };
+  return {
+    c: Math.round(((1 - rn - k) / (1 - k)) * 100),
+    m: Math.round(((1 - gn - k) / (1 - k)) * 100),
+    y: Math.round(((1 - bn - k) / (1 - k)) * 100),
+    k: Math.round(k * 100),
+  };
+}
+
+/* WCAG contrast ratio between two colors, 1 (same) to 21 (black on white). */
+function contrastRatio(rgbA, rgbB) {
+  const la = luminance(rgbA), lb = luminance(rgbB);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+const wcagGrade = (ratio) => (ratio >= 7 ? 'AAA' : ratio >= 4.5 ? 'AA' : ratio >= 3 ? 'AA large text only' : 'Fails AA');
 
 /* Dominant colors of an image: sample pixels, group them into coarse
    color buckets, then keep the biggest groups that are visually
@@ -261,17 +310,23 @@ export default function ColorPicker() {
     applyHex(rgbToHex({ r, g, b }));
   };
 
+  const hsv = rgbToHsv(rgb);
+  const cmyk = rgbToCmyk(rgb);
   const rgbStr = `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
   const hslStr = `hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)`;
+  const hsvStr = `hsv(${hsv.h}, ${hsv.s}%, ${hsv.v}%)`;
+  const cmykStr = `cmyk(${cmyk.c}%, ${cmyk.m}%, ${cmyk.y}%, ${cmyk.k}%)`;
+  const contrastWhite = contrastRatio(rgb, { r: 255, g: 255, b: 255 });
+  const contrastBlack = contrastRatio(rgb, { r: 0, g: 0, b: 0 });
 
   return (
     <ToolLayout
       slug="color-picker"
       path="/color-picker"
-      title="Color Picker From Image: HEX, RGB, HSL Free | ToolNest"
-      description="Pick a color from any image or by hand and get HEX, RGB and HSL values, the image palette, shades, tints and harmonies. Free, in your browser."
+      title="Color Picker From Image: HEX, RGB, CMYK Free | ToolNest"
+      description="Pick a color from any image or by hand and get HEX, RGB, HSL, HSV and CMYK values, a WCAG contrast check and harmonies. Free, in your browser."
       h1="Color Picker"
-      intro="Pick any color by hand or click a pixel in your own image, and get its HEX, RGB and HSL values instantly, plus the image palette, shades, tints and matching color harmonies."
+      intro="Pick any color by hand or click a pixel in your own image, and get its HEX, RGB, HSL, HSV and CMYK values instantly, plus a WCAG contrast check, the image palette, shades, tints and matching color harmonies."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -307,6 +362,22 @@ export default function ColorPicker() {
           <div className="field"><label>HSL</label><input type="text" readOnly value={hslStr} /></div>
           <CopyButton text={hslStr} label="Copy HSL" className="btn secondary" />
         </div>
+        <div className="row">
+          <div className="field"><label>HSV (HSB, for design tools)</label><input type="text" readOnly value={hsvStr} /></div>
+          <CopyButton text={hsvStr} label="Copy HSV" className="btn secondary" />
+        </div>
+        <div className="row">
+          <div className="field"><label>CMYK (for print)</label><input type="text" readOnly value={cmykStr} /></div>
+          <CopyButton text={cmykStr} label="Copy CMYK" className="btn secondary" />
+        </div>
+      </div>
+      <div className="field">
+        <label>Text contrast on this color (WCAG)</label>
+        <p>
+          White text: <strong>{contrastWhite.toFixed(2)} to 1</strong> ({wcagGrade(contrastWhite)}).
+          Black text: <strong>{contrastBlack.toFixed(2)} to 1</strong> ({wcagGrade(contrastBlack)}).
+          Normal text needs 4.5 to 1 for AA and 7 to 1 for AAA; large text needs 3 to 1 for AA.
+        </p>
       </div>
       <div className="field">
         <label>Preview with suggested text color</label>
