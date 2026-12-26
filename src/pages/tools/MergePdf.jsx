@@ -8,6 +8,30 @@ import { formatBytes, downloadBlob, holdAtLeast, loadImageFromFile, imageToCanva
 const isPdfFile = (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
 const isImageFile = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|hei[cf])$/i.test(f.name);
 
+/**
+ * Parse a page selection like "1-3, 5, 8-end" into 0-based page indices.
+ * Blank means every page. Pages come out in the order typed, and listing a
+ * page twice copies it twice. Returns { indices } or { error }.
+ */
+export function parsePageSelection(text, totalPages) {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return { indices: Array.from({ length: totalPages }, (_, i) => i) };
+  const indices = [];
+  for (const part of trimmed.split(',')) {
+    const token = part.trim().toLowerCase();
+    if (!token) return { error: 'Remove the empty entry between commas.' };
+    const m = token.match(/^(\d+)(?:\s*-\s*(\d+|end))?$/);
+    if (!m) return { error: `"${part.trim()}" is not a page or range. Use pages like 1-3, 5.` };
+    const from = Number(m[1]);
+    const to = m[2] === undefined ? from : m[2] === 'end' ? totalPages : Number(m[2]);
+    if (from < 1 || to > totalPages) return { error: `Pages must be between 1 and ${totalPages}.` };
+    if (to < from) return { error: `"${part.trim()}" runs backwards. Write the smaller page first.` };
+    for (let page = from; page <= to; page += 1) indices.push(page - 1);
+  }
+  if (!indices.length) return { error: 'Pick at least one page.' };
+  return { indices };
+}
+
 const FAQS = [
   {
     q: 'Is there a limit to how many PDFs I can merge?',
@@ -26,6 +50,10 @@ const FAQS = [
     a: 'Yes. Add JPG, PNG, WebP or iPhone HEIC images next to your PDFs and each image becomes a full page in the merged document, sized to the image, in the order you place it. HEIC photos are decoded on your device, so a signed page photographed on your iPhone can join the merge with no separate conversion step.',
   },
   {
+    q: 'Can I merge only some pages from each PDF?',
+    a: 'Yes. Each PDF in the list shows its page count and a Pages box. Leave the box blank to take every page, or type the pages you want, such as 1-3, 5, and only those pages are copied, in the order you type them. A range can end with the word end, such as 8-end. The summary above the list shows the total pages selected, so you can check the result before you merge.',
+  },
+  {
     q: 'How do I change the order of the documents?',
     a: 'Drag any file up or down the list to put it where you want it, or use the up and down buttons next to each file. The first file in the list becomes the first pages of the merged PDF. You can also remove a file and add it again at the end.',
   },
@@ -36,7 +64,7 @@ const CONTENT = (
     <h2>Combine PDFs into one document</h2>
     <p>
       Add two or more PDF files, arrange them in the order you want, and download a
-      single merged document. You can also drop JPG, PNG, WebP or iPhone HEIC images into the
+      single merged document. Every file shows its page count, and you can type a page selection such as 1-3, 5 under any PDF to take only those pages. You can also drop JPG, PNG, WebP or iPhone HEIC images into the
       same list, and each one becomes a full page in the merged file, so a form
       and its scanned pages land in one document without a separate conversion
       step. Merging is done by copying pages losslessly, so
@@ -61,7 +89,7 @@ const CONTENT = (
     </p>
     <h2>Practical tips for a cleaner merge</h2>
     <ul>
-      <li><strong>Order files before you merge.</strong> Add the cover or main document first, then supporting documents in reading order. Drag files up or down the list, or use the up and down controls, and double check the list from top to bottom, because the merged file follows that list exactly.</li>
+      <li><strong>Order files before you merge.</strong> Add the cover or main document first, then supporting documents in reading order. Drag files up or down the list, or use the up and down controls, and double check the list from top to bottom, because the merged file follows that list exactly. Use the page count on each file and the total pages summary to confirm nothing is missing or doubled before you merge.</li>
       <li><strong>Name files with numbers if order matters.</strong> Names like 01 application, 02 certificate, and 03 reference make it easier to spot a mistake before you combine anything.</li>
       <li><strong>Check page orientation and size.</strong> Merging keeps each page at its original size and rotation. If one document is landscape and the rest are portrait, the result will switch back and forth, which is normal on screen but worth fixing in your reader first if you plan to print.</li>
       <li><strong>Compress after merging, not before.</strong> If the final file is too large to email, run the finished merge through <a href="/compress-pdf">Compress PDF</a> once at the end. Compressing each source first adds steps and can reduce quality more than a single final pass.</li>
@@ -76,7 +104,7 @@ const CONTENT = (
       <li><strong>Merging in the wrong order and not checking.</strong> A signed last page that lands in the middle of a contract looks careless. Always scroll through the merged file once from start to finish before sending it.</li>
       <li><strong>Assuming bookmarks merge into one outline.</strong> Internal links inside each source document are preserved, but separate documents each bring their own structure. The merged file will not automatically gain a single combined table of contents or new page numbers.</li>
       <li><strong>Trying to merge a damaged or protected file.</strong> If one file was created with restrictions or was interrupted during download, the whole merge can fail. Open each file on its own first if you see an error, and replace the one that will not open cleanly.</li>
-      <li><strong>Merging the same file twice by accident.</strong> Adding a file, removing it from view mentally, and adding it again is easy when filenames look similar. Count the files in the list and compare the final page count with what you expect.</li>
+      <li><strong>Merging the same file twice by accident.</strong> Adding a file, removing it from view mentally, and adding it again is easy when filenames look similar. Check the page count shown on each file and the total pages summary against what you expect before merging.</li>
     </ul>
     <p>
       If you only need part of a source document, extract those pages first with <a href="/split-pdf">Split PDF</a>, then merge the trimmed version for a much tidier final file.
@@ -93,9 +121,27 @@ export default function MergePdf() {
   const [result, setResult] = useState(null);
 
   const addFiles = (newFiles) => {
-    setFiles((prev) => [...prev, ...newFiles.filter((f) => isPdfFile(f) || isImageFile(f))]);
+    const accepted = newFiles.filter((f) => isPdfFile(f) || isImageFile(f));
+    const entries = accepted.map((file) => ({ file, pages: isImageFile(file) ? 1 : null, unreadable: false, range: '' }));
+    setFiles((prev) => [...prev, ...entries]);
     setStatus(null);
     setResult(null);
+    // Read each PDF's page count up front, so a wrong or damaged file is
+    // visible in the list instead of only failing at merge time.
+    entries.forEach(async (entry) => {
+      if (isImageFile(entry.file)) return;
+      try {
+        const doc = await PDFDocument.load(await entry.file.arrayBuffer(), { ignoreEncryption: true });
+        const pages = doc.getPageCount();
+        setFiles((prev) => prev.map((e) => (e === entry ? { ...e, pages } : e)));
+      } catch {
+        setFiles((prev) => prev.map((e) => (e === entry ? { ...e, unreadable: true } : e)));
+      }
+    });
+  };
+  const setRange = (idx, range) => {
+    setResult(null);
+    setFiles((prev) => prev.map((e, i) => (i === idx ? { ...e, range } : e)));
   };
   const move = (idx, dir) => {
     setResult(null);
@@ -159,13 +205,20 @@ export default function MergePdf() {
     try {
       const out = await PDFDocument.create();
       let pages = 0;
-      for (const f of files) {
+      for (const entry of files) {
+        const f = entry.file;
         if (isImageFile(f)) {
           pages += await addImagePage(out, f);
         } else {
           const bytes = await f.arrayBuffer();
           const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-          const copied = await out.copyPages(doc, doc.getPageIndices());
+          const selection = parsePageSelection(entry.range, doc.getPageCount());
+          if (selection.error) {
+            setStatus({ ok: false, msg: `Check the pages for ${f.name}: ${selection.error}` });
+            setBusy(false);
+            return;
+          }
+          const copied = await out.copyPages(doc, selection.indices);
           copied.forEach((p) => out.addPage(p));
           pages += copied.length;
         }
@@ -184,14 +237,23 @@ export default function MergePdf() {
     setBusy(false);
   };
 
+  const selectedPages = files.reduce((sum, e) => {
+    if (e.pages === null) return sum;
+    if (isImageFile(e.file) || !e.range.trim()) return sum + e.pages;
+    const selection = parsePageSelection(e.range, e.pages);
+    return selection.error ? sum : sum + selection.indices.length;
+  }, 0);
+  const countsKnown = files.length > 0 && files.every((e) => e.pages !== null);
+  const totalSize = files.reduce((sum, e) => sum + e.file.size, 0);
+
   return (
     <ToolLayout
       slug="merge-pdf"
       path="/merge-pdf"
       title="Merge PDF and Images Into One PDF Free Online | ToolNest"
-      description="Merge PDF files and images into one document free, in your browser. Drag files into order, no upload, no sign-up."
+      description="Merge PDF files and images into one document free, in your browser. Pick pages from each file, drag into order, no upload."
       h1="Merge PDF"
-      intro="Combine PDF files and images into one document free, in exactly the order you choose, with no sign-up and no page limit. Drag files up or down the list to reorder them. Everything happens in your browser, so private documents are never uploaded."
+      intro="Combine PDF files and images into one document free, in exactly the order you choose, with no sign-up and no page limit. Each file shows its page count, and you can pick only the pages you need from any PDF. Everything happens in your browser, so private documents are never uploaded."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -199,8 +261,15 @@ export default function MergePdf() {
 
       {files.length > 1 && <p className="reorder-hint">Drag files up or down to reorder them, or use the Up and Down buttons.</p>}
       {files.length > 0 && (
+        <p className="hint">
+          {files.length} file{files.length === 1 ? '' : 's'}
+          {countsKnown ? `, ${selectedPages} page${selectedPages === 1 ? '' : 's'} selected` : ''}
+          {`, ${formatBytes(totalSize)} total. Leave a Pages box blank to take every page, or type pages like 1-3, 5.`}
+        </p>
+      )}
+      {files.length > 0 && (
         <ul className="file-list">
-          {files.map((f, i) => (
+          {files.map((entry, i) => { const f = entry.file; return (
             <li
               key={`${f.name}-${i}`}
               className={`file-item${dragIdx === i ? ' dragging' : ''}${dropIdx === i && dragIdx !== null && dragIdx !== i ? ' drag-over' : ''}`}
@@ -211,14 +280,30 @@ export default function MergePdf() {
               onDragEnd={() => { setDragIdx(null); setDropIdx(null); }}
             >
               <span className="file-name">{i + 1}. {f.name}{isImageFile(f) ? ' (image)' : ''}</span>
-              <span className="file-size">{formatBytes(f.size)}</span>
+              <span className="file-size">
+                {entry.unreadable ? 'Could not read this PDF. ' : entry.pages !== null && !isImageFile(f) ? `${entry.pages} page${entry.pages === 1 ? '' : 's'}, ` : ''}
+                {formatBytes(f.size)}
+              </span>
+              {!isImageFile(f) && entry.pages !== null && (
+                <label className="file-pages">
+                  Pages
+                  <input
+                    type="text"
+                    value={entry.range}
+                    onChange={(e) => setRange(i, e.target.value)}
+                    placeholder={`All ${entry.pages}`}
+                    aria-label={`Pages to take from ${f.name}`}
+                    onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
+                  />
+                </label>
+              )}
               <span className="file-actions">
                 <button type="button" className="btn ghost" onClick={() => move(i, -1)} disabled={i === 0}>Up</button>
                 <button type="button" className="btn ghost" onClick={() => move(i, 1)} disabled={i === files.length - 1}>Down</button>
                 <button type="button" className="btn ghost" onClick={() => remove(i)}>Remove</button>
               </span>
             </li>
-          ))}
+          ); })}
         </ul>
       )}
 
@@ -233,7 +318,7 @@ export default function MergePdf() {
       )}
       <div className="btn-row">
         <button type="button" className="btn" onClick={merge} disabled={busy || files.length < 2}>
-          {busy ? <BusyLabel label="Merging your PDFs..." /> : `Merge ${files.length || ''} ${files.some(isImageFile) ? 'files' : 'PDFs'}`}
+          {busy ? <BusyLabel label="Merging your PDFs..." /> : `Merge ${files.length || ''} ${files.some((e) => isImageFile(e.file)) ? 'files' : 'PDFs'}`}
         </button>
         {files.length > 0 && (
           <button type="button" className="btn ghost" onClick={() => { setFiles([]); setResult(null); setStatus(null); }} disabled={busy}>Clear list</button>

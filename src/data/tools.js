@@ -197,8 +197,8 @@ export const TOOLS = [
     path: '/merge-pdf',
     name: 'Merge PDF',
     category: 'PDF Tools',
-    blurb: 'Combine multiple PDF files and JPG, PNG, WebP or iPhone HEIC images into a single document, in the order you choose, with drag and drop reordering.',
-    keywords: 'merge pdf, combine pdf, join pdf files, reorder pdf files, drag and drop merge pdf, merge pdf and jpg, merge pdf with images, merge heic into pdf',
+    blurb: 'Combine multiple PDF files and JPG, PNG, WebP or iPhone HEIC images into a single document. Pick the pages you need from each PDF, see page counts, and drag files into order.',
+    keywords: 'merge pdf, combine pdf, join pdf files, merge selected pages, merge pdf page range, reorder pdf files, drag and drop merge pdf, merge pdf and jpg, merge pdf with images, merge heic into pdf',
   },
   {
     slug: 'split-pdf',

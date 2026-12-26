@@ -645,6 +645,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .file-size { color: var(--ink-soft); font-size: 13.5px; }
 .file-actions { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
 .file-actions .btn { padding: 5px 11px; font-size: 13.5px; min-height: 36px; }
+.file-pages { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-soft); font-size: 13.5px; }
+.file-pages input { width: 110px; padding: 5px 8px; font-size: 13.5px; }
 
 /* ---------- typing test ---------- */
 /* Compact controls: every mode picker lives in one or two tidy chip rows. */
