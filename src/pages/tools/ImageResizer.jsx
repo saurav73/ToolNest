@@ -42,6 +42,48 @@ function orientedDims(img, rotation) {
   return { w: swap ? img.naturalHeight : img.naturalWidth, h: swap ? img.naturalWidth : img.naturalHeight };
 }
 
+// How an image meets exact target dimensions whose shape differs from its
+// own. iLoveIMG offers the same three answers on its resizer: stretch,
+// crop, or add bars (including a blurred background). Stretch stays the
+// default so existing exact-size results do not change silently.
+function fittedCanvas(source, width, height, fitMode, barBg) {
+  if (fitMode === 'stretch') return imageToCanvas(source, width, height);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const sw = source.width;
+  const sh = source.height;
+  if (fitMode === 'crop') {
+    const scale = Math.max(width / sw, height / sh);
+    const dw = sw * scale;
+    const dh = sh * scale;
+    ctx.drawImage(source, (width - dw) / 2, (height - dh) / 2, dw, dh);
+    return canvas;
+  }
+  // bars: whole image visible, empty space filled as chosen.
+  if (barBg === 'blur') {
+    const cover = Math.max(width / sw, height / sh) * 1.1;
+    ctx.filter = `blur(${Math.max(8, Math.round(Math.min(width, height) / 24))}px)`;
+    ctx.drawImage(source, (width - sw * cover) / 2, (height - sh * cover) / 2, sw * cover, sh * cover);
+    ctx.filter = 'none';
+  } else if (barBg !== 'transparent') {
+    ctx.fillStyle = barBg === 'black' ? '#000000' : '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+  }
+  const scale = Math.min(width / sw, height / sh);
+  const dw = Math.round(sw * scale);
+  const dh = Math.round(sh * scale);
+  ctx.drawImage(source, Math.round((width - dw) / 2), Math.round((height - dh) / 2), dw, dh);
+  return canvas;
+}
+
+const FIT_OPTIONS = [
+  { value: 'crop', label: 'Crop center to fill (no distortion)' },
+  { value: 'bars', label: 'Fit whole image with bars' },
+  { value: 'stretch', label: 'Stretch to exact size (may distort)' },
+];
+
 const FAQS = [
   {
     q: 'What does "keep aspect ratio" mean?',
@@ -64,6 +106,10 @@ const FAQS = [
     a: 'Yes. Drop several JPG, PNG, WebP, GIF, BMP, AVIF or SVG images and they all resize with the same settings: with the aspect ratio lock on, every image is resized to the width you set while keeping its own proportions, and with the lock off, every image gets the exact width and height you set. Each resized image downloads on its own, or all of them together as one ZIP file.',
   },
   {
+    q: 'How do I fit a photo into a square or story shape without stretching it?',
+    a: 'Pick a social media preset or type exact dimensions, then choose how the image meets that shape under "Fit exact size". Crop center to fill trims the longer edges and keeps faces natural, which suits Instagram posts and stories. Fit whole image with bars keeps every pixel visible and fills the empty space with white, black, transparent or a blurred copy of the photo. Stretch is the old behavior and can distort faces, so use it only when distortion does not matter.',
+  },
+  {
     q: 'Can I rotate or flip an image while resizing it?',
     a: 'Yes. Use the rotate buttons to turn the image 90 degrees left or right, or flip it horizontally or vertically, before you resize. The turn happens first, so the width and height you set are the dimensions of the finished image. The same controls work in batch mode and turn every image in the batch the same way, so a set of sideways phone photos is fixed in one pass. Rotation and flipping never stretch the picture.',
   },
@@ -79,7 +125,7 @@ const CONTENT = (
       happens before the resize, so the dimensions you set are the finished ones.
       Lock the aspect ratio to keep proportions perfect, use the percentage presets
       for quick scaling, jump straight to a social media preset (Instagram, Facebook,
-      YouTube and more) for exact platform dimensions, and download the result in
+      YouTube and more) for exact platform dimensions, choose crop center or bars so an exact shape never stretches a face, and download the result in
       the original format (GIF, BMP, AVIF and SVG download as PNG). Drop several images at once and they resize with the
       same settings, with one ZIP download for the whole batch.
     </p>
@@ -109,7 +155,7 @@ const CONTENT = (
       <li><strong>Keep the lock on for photos:</strong> portraits, products and landscapes all look wrong when stretched. Only unlock the ratio when a platform demands exact dimensions and you plan to crop rather than stretch.</li>
       <li><strong>Fix sideways photos before resizing:</strong> a photo shot with the phone turned comes out rotated, and resizing it first locks in the wrong shape. Turn it 90 degrees with the rotate buttons, then set the dimensions, so the width and height you type are the finished ones.</li>
       <li><strong>Resize in one step:</strong> going from 4000 to 2000 and later to 1000 softens the image twice. Work from the original and resize directly to the final size each time.</li>
-      <li><strong>Do your cropping first:</strong> trim away unwanted edges in your photo app before resizing, so the pixels you keep are the ones that matter.</li>
+      <li><strong>Crop to fill exact shapes:</strong> when a preset shape differs from your photo, pick Crop center to fill so the longer edges trim away instead of the picture stretching. Pick bars when nothing may be cut off, for example a product photo or a screenshot.</li>
       <li><strong>Pair resizing with compression:</strong> resizing cuts the pixel count, and a light pass through the <a href="/image-compressor">Image Compressor</a>{' '} afterwards cuts the storage cost of what remains.</li>
     </ul>
     <h2>A worked example</h2>
@@ -125,7 +171,7 @@ const CONTENT = (
     </p>
     <h2>Common mistakes to avoid</h2>
     <ul>
-      <li><strong>Unlocking the ratio to force a fit:</strong> a face stretched to fill a square slot looks obviously wrong. Crop to the shape you need, or add background padding, instead of distorting.</li>
+      <li><strong>Stretching to force a fit:</strong> a face stretched to fill a square slot looks obviously wrong. Use the crop center or bars fit options instead of distorting.</li>
       <li><strong>Uploading the full size original just in case:</strong> browsers scale it down for display anyway, so visitors pay the download cost of pixels they never see.</li>
       <li><strong>Enlarging a small image for print:</strong> a 800 pixel wide image stretched to poster size will look blurry on paper. For print, aim for about 300 pixels per inch of finished size.</li>
       <li><strong>Resizing a copy of a copy:</strong> each generation loses a little sharpness. Keep one master file and make every resized version from it.</li>
@@ -155,6 +201,10 @@ export default function ImageResizer() {
   const [batchRotation, setBatchRotationState] = useState(0);
   const [batchFlipH, setBatchFlipH] = useState(false);
   const [batchFlipV, setBatchFlipV] = useState(false);
+  const [fitMode, setFitMode] = useState('stretch');
+  const [barBg, setBarBg] = useState('white');
+  const [batchFitMode, setBatchFitMode] = useState('stretch');
+  const [batchBarBg, setBatchBarBg] = useState('white');
   const urlRef = useRef('');
   const batchUrlsRef = useRef([]);
 
@@ -283,8 +333,10 @@ export default function ImageResizer() {
   };
   const applySocialPreset = (w, h) => {
     if (!img) return;
-    // Platforms want exact shapes, so a social preset unlocks the aspect ratio.
+    // Platforms want exact shapes, so a social preset unlocks the aspect
+    // ratio and defaults to cropping rather than stretching the photo.
     setLock(false);
+    setFitMode('crop');
     setWidth(w);
     setHeight(h);
   };
@@ -296,7 +348,7 @@ export default function ImageResizer() {
     setError('');
     try {
       const source = orientedCanvas(img, rotation, flipH, flipV);
-      const canvas = imageToCanvas(source, width, height);
+      const canvas = fittedCanvas(source, width, height, lock ? 'stretch' : fitMode, barBg);
       const type = ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ? file.type : 'image/png';
       const blob = await canvasToBlob(canvas, type, 0.92);
       await holdAtLeast(started);
@@ -336,7 +388,7 @@ export default function ImageResizer() {
           const h = batchLock
             ? Math.max(1, Math.round((w * source.height) / source.width))
             : Math.max(1, Math.round(batchHeight));
-          const canvas = imageToCanvas(source, w, h);
+          const canvas = fittedCanvas(source, w, h, batchLock ? 'stretch' : batchFitMode, batchBarBg);
           const type = ['image/jpeg', 'image/png', 'image/webp'].includes(entry.file.type) ? entry.file.type : 'image/png';
           const blob = await canvasToBlob(canvas, type, 0.92);
           const url = URL.createObjectURL(blob);
@@ -373,9 +425,9 @@ export default function ImageResizer() {
       slug="image-resizer"
       path="/image-resizer"
       title="Image Resizer: Rotate, Flip and Resize Images | ToolNest"
-      description="Resize, rotate or flip JPG, PNG, WebP, GIF, BMP, AVIF and SVG images to exact pixels, with aspect ratio lock. In your browser, no upload."
+      description="Resize images to exact pixels or social sizes with crop-to-fill or bars, no stretching. Rotate, flip, batch. In your browser, no upload."
       h1="Image Resizer"
-      intro="Resize any image to exact pixel dimensions, rotate it 90 degrees or flip it first if it came out sideways, with an aspect ratio lock so nothing gets stretched, plus one-click scale and social media presets. Drop several images at once and they resize with the same settings, with one ZIP download for the batch. All in your browser, nothing uploaded."
+      intro="Resize any image to exact pixel dimensions, rotate it 90 degrees or flip it first if it came out sideways, with an aspect ratio lock plus crop-to-fill or bars so exact social sizes never stretch a face. One-click scale and social media presets included. Drop several images at once and they resize with the same settings, with one ZIP download for the batch. All in your browser, nothing uploaded."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -421,6 +473,27 @@ export default function ImageResizer() {
               ))}
             </div>
           </div>
+          {!lock && (
+            <div className="row">
+              <div className="field">
+                <label htmlFor="rs-fit">Fit exact size</label>
+                <select id="rs-fit" value={fitMode} onChange={(e) => setFitMode(e.target.value)}>
+                  {FIT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+              {fitMode === 'bars' && (
+                <div className="field">
+                  <label htmlFor="rs-bar-bg">Bar background</label>
+                  <select id="rs-bar-bg" value={barBg} onChange={(e) => setBarBg(e.target.value)}>
+                    <option value="white">White bars</option>
+                    <option value="black">Black bars</option>
+                    <option value="blur">Blurred photo background</option>
+                    <option value="transparent">Transparent (PNG or WebP)</option>
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
           <div className="field">
             <label>Rotate and flip</label>
             <div className="btn-row" style={{ marginTop: 0 }}>
@@ -482,12 +555,33 @@ export default function ImageResizer() {
             <label>Social media presets</label>
             <div className="btn-row" style={{ marginTop: 0 }}>
               {SOCIAL_PRESETS.map((p) => (
-                <button key={p.label} type="button" className="btn ghost" onClick={() => { setBatchLock(false); setBatchWidth(p.w); setBatchHeight(p.h); setOutputs([]); }}>
+                <button key={p.label} type="button" className="btn ghost" onClick={() => { setBatchLock(false); setBatchFitMode('crop'); setBatchWidth(p.w); setBatchHeight(p.h); setOutputs([]); }}>
                   {p.label} {p.w}×{p.h}
                 </button>
               ))}
             </div>
           </div>
+          {!batchLock && (
+            <div className="row">
+              <div className="field">
+                <label htmlFor="rs-batch-fit">Fit exact size (every image)</label>
+                <select id="rs-batch-fit" value={batchFitMode} onChange={(e) => { setBatchFitMode(e.target.value); setOutputs([]); }}>
+                  {FIT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+              {batchFitMode === 'bars' && (
+                <div className="field">
+                  <label htmlFor="rs-batch-bar-bg">Bar background</label>
+                  <select id="rs-batch-bar-bg" value={batchBarBg} onChange={(e) => { setBatchBarBg(e.target.value); setOutputs([]); }}>
+                    <option value="white">White bars</option>
+                    <option value="black">Black bars</option>
+                    <option value="blur">Blurred photo background</option>
+                    <option value="transparent">Transparent (PNG or WebP)</option>
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
           <div className="field">
             <label>Rotate and flip (applies to every image)</label>
             <div className="btn-row" style={{ marginTop: 0 }}>

@@ -188,8 +188,8 @@ export const TOOLS = [
     path: '/image-resizer',
     name: 'Image Resizer',
     category: 'Image Tools',
-    blurb: 'Resize JPG, PNG, WebP, GIF, BMP, AVIF and SVG images to exact pixel dimensions, rotate or flip first, with aspect ratio lock, scale presets, one-click social media presets and batch resize with ZIP download.',
-    keywords: 'resize image, image dimensions, shrink picture, instagram size, social media image size, rotate image, flip image, resize gif, resize bmp, resize avif, resize svg, svg to png',
+    blurb: 'Resize JPG, PNG, WebP, GIF, BMP, AVIF and SVG images to exact pixels or social sizes with crop-to-fill or bars instead of stretching, rotate or flip first, and batch resize with ZIP download.',
+    keywords: 'resize image, image dimensions, shrink picture, instagram size, social media image size, resize without stretching, crop to fit, add bars to image, rotate image, flip image, resize gif, resize bmp, resize avif, resize svg, svg to png',
   },
   {
     slug: 'merge-pdf',
