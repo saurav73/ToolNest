@@ -19,6 +19,10 @@ const FAQS = [
     a: 'Yes. Set the pages per file, for example 2, and the tool cuts the document into equal parts: a 10-page PDF becomes 5 files of 2 pages each. The parts are packed into a single ZIP download, so you save one file instead of many separate downloads. The last part is shorter when the page count does not divide evenly.',
   },
   {
+    q: 'Can I extract only the odd or even pages?',
+    a: 'Yes. Use Extract odd pages or Extract even pages and the tool builds one PDF with pages 1, 3, 5 and so on, or pages 2, 4, 6 and so on. This is handy after scanning a double sided document in two passes, or when you only need the front or back sides of a pack. A one page PDF has an odd page but no even pages, so the even option reports that instead of making an empty file.',
+  },
+  {
     q: 'What does "every page separately" do?',
     a: 'It creates one single-page PDF per page, named with its page number, and packs them all into a single ZIP download. That avoids a flood of separate downloads and the browser permission prompt that comes with them. For big documents the range or custom pages option is still better when you only need a few pages.',
   },
@@ -39,7 +43,7 @@ const CONTENT = (
       Sometimes you need one chapter, one signed page or one section of a long
       document, not the whole thing. Add a PDF, choose a page range or a custom
       list such as 1-3, 7, 10-12 to extract as a new file, cut it into equal
-      chunks of a set number of pages, or split every page into its own PDF
+      chunks of a set number of pages, extract only the odd or even pages, or split every page into its own PDF
       delivered in one ZIP. Splitting copies pages
       exactly, so text, images and formatting are untouched, and it all happens in
       your browser with no upload.
@@ -56,7 +60,7 @@ const CONTENT = (
     </p>
     <h2>How splitting works under the hood</h2>
     <p>
-      When you select a file, your browser reads it into memory and opens it with pdf-lib, an open source JavaScript library that runs on your device. The tool counts the pages, then copies only the pages you asked for into a brand new PDF document. That copy process matters for quality. The text, images, and layout for each selected page are carried across unchanged, so a page that was sharp and searchable in the original stays that way in the extract. Nothing is rendered as a picture and nothing is uploaded. For a custom page list, each listed page or range is copied in the order you typed it, so sections that sit far apart in the original end up side by side in the extract. For the every page separately option, the same step is repeated once per page and the single page files are packed into one ZIP download. A 20 page report splits in a moment, while a 300 page scanned book will take longer and use more memory, especially on a phone. For the equal chunks option, the same step is repeated once per chunk and the parts are packed into a single ZIP download, so you save one file instead of many separate downloads.
+      When you select a file, your browser reads it into memory and opens it with pdf-lib, an open source JavaScript library that runs on your device. The tool counts the pages, then copies only the pages you asked for into a brand new PDF document. That copy process matters for quality. The text, images, and layout for each selected page are carried across unchanged, so a page that was sharp and searchable in the original stays that way in the extract. Nothing is rendered as a picture and nothing is uploaded. For a custom page list, each listed page or range is copied in the order you typed it, so sections that sit far apart in the original end up side by side in the extract. For the every page separately option, the same step is repeated once per page and the single page files are packed into one ZIP download. A 20 page report splits in a moment, while a 300 page scanned book will take longer and use more memory, especially on a phone. For the equal chunks option, the same step is repeated once per chunk and the parts are packed into a single ZIP download, so you save one file instead of many separate downloads. The odd and even options copy every second page into one PDF, which suits double sided scans made in two passes.
     </p>
     <h2>Practical tips for accurate splits</h2>
     <ul>
@@ -99,6 +103,14 @@ export function parsePageList(text, pageCount) {
     }
   }
   return { indices };
+}
+
+export function parityIndices(pageCount, parity) {
+  const indices = [];
+  for (let i = 0; i < pageCount; i += 1) {
+    if ((i + 1) % 2 === (parity === 'odd' ? 1 : 0)) indices.push(i);
+  }
+  return indices;
 }
 
 export default function SplitPdf() {
@@ -172,6 +184,42 @@ export default function SplitPdf() {
       setResult({
         blob: new Blob([saved], { type: 'application/pdf' }),
         name: custom ? 'extracted-pages.pdf' : `pages-${start}-to-${end}.pdf`,
+        pages: indices.length,
+        size: saved.length,
+      });
+    } catch (e) {
+      setStatus({ ok: false, msg: 'Splitting failed. The file may be damaged or encrypted.' });
+    }
+    setBusy(false);
+    setAction('');
+  };
+
+  const extractParity = async (parity) => {
+    if (!file) return;
+    const indices = parityIndices(pageCount, parity);
+    if (!indices.length) {
+      setStatus({ ok: false, msg: `This PDF has no ${parity} pages to extract.` });
+      setResult(null);
+      return;
+    }
+    const started = Date.now();
+    setBusy(true);
+    setAction(parity);
+    setStatus(null);
+    setResult(null);
+    setChunkResult(null);
+    setEveryResult(null);
+    try {
+      const src = await loadSource();
+      const out = await PDFDocument.create();
+      const pages = await out.copyPages(src, indices);
+      pages.forEach((p) => out.addPage(p));
+      const saved = await out.save();
+      await holdAtLeast(started);
+      const base = file.name.replace(/\.pdf$/i, '');
+      setResult({
+        blob: new Blob([saved], { type: 'application/pdf' }),
+        name: `${base}-${parity}-pages.pdf`,
         pages: indices.length,
         size: saved.length,
       });
@@ -263,9 +311,9 @@ export default function SplitPdf() {
       slug="split-pdf"
       path="/split-pdf"
       title="Split PDF: Extract Pages from Any PDF File | ToolNest"
-      description="Split a PDF, extract pages like 1-3, 7, 10-12, or save every page in one ZIP. Free, private, runs in your browser."
+      description="Split a PDF, extract pages like 1-3, 7, 10-12, odd or even pages, or save every page in one ZIP. Free, private, in your browser."
       h1="Split PDF"
-      intro="Extract a page range or a custom list like 1-3, 7, 10-12 from a PDF, split it into equal chunks, or save every page in one ZIP. Your file is processed in your browser and never uploaded."
+      intro="Extract a page range or a custom list like 1-3, 7, 10-12 from a PDF, take only the odd or even pages, split it into equal chunks, or save every page in one ZIP. Your file is processed in your browser and never uploaded."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -299,7 +347,7 @@ export default function SplitPdf() {
       )}
 
       {status && <div className={`message ${status.ok ? 'ok' : 'err'}`}>{status.msg}</div>}
-      {busy && <ProcessingNote label={action === 'every' ? 'Splitting every page...' : action === 'chunks' ? 'Splitting into equal parts...' : 'Extracting your pages...'} />}
+      {busy && <ProcessingNote label={action === 'every' ? 'Splitting every page...' : action === 'chunks' ? 'Splitting into equal parts...' : action === 'odd' || action === 'even' ? `Extracting ${action} pages...` : 'Extracting your pages...'} />}
       {result && !busy && (
         <SuccessDownload
           message={`Your pages have been extracted into a new PDF (${result.pages} page${result.pages === 1 ? '' : 's'}, ${formatBytes(result.size)}). Click Download to save it.`}
@@ -327,6 +375,12 @@ export default function SplitPdf() {
         </button>
         <button type="button" className="btn secondary" onClick={splitEveryN} disabled={busy || !file}>
           {busy && action === 'chunks' ? <BusyLabel accent label="Splitting into equal parts..." /> : 'Split every N pages'}
+        </button>
+        <button type="button" className="btn secondary" onClick={() => extractParity('odd')} disabled={busy || !file}>
+          {busy && action === 'odd' ? <BusyLabel accent label="Extracting odd pages..." /> : 'Extract odd pages'}
+        </button>
+        <button type="button" className="btn secondary" onClick={() => extractParity('even')} disabled={busy || !file}>
+          {busy && action === 'even' ? <BusyLabel accent label="Extracting even pages..." /> : 'Extract even pages'}
         </button>
         <button type="button" className="btn secondary" onClick={splitEvery} disabled={busy || !file}>
           {busy && action === 'every' ? <BusyLabel accent label="Splitting every page..." /> : 'Split every page separately'}

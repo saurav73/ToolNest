@@ -205,8 +205,8 @@ export const TOOLS = [
     path: '/split-pdf',
     name: 'Split PDF',
     category: 'PDF Tools',
-    blurb: 'Extract a page range or a custom list like 1-3, 7, 10-12, split into equal chunks, or save every page in one ZIP.',
-    keywords: 'split pdf, extract pdf pages, separate pdf, split pdf into parts, split pdf every n pages, extract specific pages from pdf',
+    blurb: 'Extract a page range or a custom list like 1-3, 7, 10-12, take odd or even pages, split into equal chunks, or save every page in one ZIP.',
+    keywords: 'split pdf, extract pdf pages, separate pdf, split pdf into parts, split pdf every n pages, extract specific pages from pdf, extract odd pages pdf, extract even pages pdf',
   },
   {
     slug: 'jpg-to-pdf',
