@@ -25,6 +25,10 @@ const FAQS = [
     a: 'Pick Email above and enter the address, subject and message, or pick SMS and enter the number and message. Scanning the email code opens the mail app with everything pre-filled, and scanning the SMS code opens a text message ready to send.',
   },
   {
+    q: 'How do I make a WhatsApp QR code?',
+    a: 'Pick WhatsApp above, enter the phone number with its country code (for example +977 for Nepal or +1 for the US), and add an optional first message. Scanning the code opens a WhatsApp chat with that number, with your message already typed, so the person only has to tap send. It suits shop counters, menus and business cards where customers would rather chat than call.',
+  },
+  {
     q: 'Can I make many QR codes at once?',
     a: 'Yes. Scroll to "Make many codes at once", paste one link or text per line, or upload a .csv or .txt file, and generate up to 100 codes in one run. Each code uses the code and background colors picked above. Download them all as one ZIP file, which also includes a manifest that maps each file name to its row, so you can match codes to products, tables or tickets later.',
   },
@@ -53,7 +57,7 @@ const CONTENT = (
       Pick a content type, fill in the details, and download your QR code as a
       PNG or SVG. Alongside links and plain text you can build a WiFi code
       that joins a network in one scan, a contact card that saves straight to
-      the phone, a pre-filled email or SMS, a one-tap phone call, or a location
+      the phone, a pre-filled email or SMS, a one-tap phone call, a WhatsApp chat, or a location
       code that opens a spot on the map. Then style
       the code with solid colors, gradients (including an Instagram gradient),
       rounded or dotted modules, shaped corner eyes, and a center image: upload
@@ -74,8 +78,9 @@ const CONTENT = (
       app, which suits event venues, trailheads and shop windows far better
       than a typed address. An email code opens the
       mail app with the address, subject and message already filled in, an SMS
-      code opens a text message ready to send, and a phone code starts a call
-      to the number. Keep each code to the fields you need: a short payload
+      code opens a text message ready to send, a phone code starts a call
+      to the number, and a WhatsApp code opens a chat with that number, with
+      an optional first message already typed. Keep each code to the fields you need: a short payload
       makes a simpler pattern that scans faster and at smaller sizes.
     </p>
     <h2>Make many codes at once</h2>
@@ -233,13 +238,14 @@ function luminance(hex) {
 
 export default function QrGenerator() {
   const [text, setText] = useState('');
-  const [mode, setMode] = useState('text'); // text | wifi | vcard | email | sms | phone | geo
+  const [mode, setMode] = useState('text'); // text | wifi | vcard | email | sms | phone | whatsapp | geo
   const [wifi, setWifi] = useState({ ssid: '', password: '', security: 'WPA', hidden: false });
   const [showWifiPassword, setShowWifiPassword] = useState(false);
   const [vcard, setVcard] = useState({ firstName: '', lastName: '', phone: '', email: '', org: '', title: '', website: '' });
   const [email, setEmail] = useState({ to: '', subject: '', body: '' });
   const [sms, setSms] = useState({ number: '', message: '' });
   const [phone, setPhone] = useState('');
+  const [whatsapp, setWhatsapp] = useState({ number: '', message: '' });
   const [geo, setGeo] = useState({ lat: '', lng: '', label: '' });
   const [fg, setFg] = useState('#000000');
   const [bg, setBg] = useState('#ffffff');
@@ -321,6 +327,20 @@ export default function QrGenerator() {
 
   const phonePayload = () => (phone.trim() ? `tel:${phone.trim()}` : '');
 
+  /* WhatsApp click-to-chat link: wa.me needs digits only, country code
+     first, no plus sign or leading zeros. An optional message rides in
+     ?text= so the chat opens with it already typed. */
+  const whatsappDigits = whatsapp.number.replace(/\D/g, '').replace(/^0+/, '');
+  const whatsappValid = whatsappDigits.length >= 7 && whatsappDigits.length <= 15;
+  const whatsappError = mode === 'whatsapp' && whatsapp.number.trim() && !whatsappValid
+    ? 'Enter the full number with country code, for example +977 98XXXXXXXX. WhatsApp needs 7 to 15 digits.'
+    : '';
+  const whatsappPayload = () => {
+    if (!whatsappValid) return '';
+    const msg = whatsapp.message.trim();
+    return `https://wa.me/${whatsappDigits}${msg ? `?text=${encodeURIComponent(msg)}` : ''}`;
+  };
+
   /* geo: link (RFC 5870): latitude -90 to 90, longitude -180 to 180, rounded
      to 6 decimals (about 11 cm). An optional label rides in the Android
      ?q=LAT,LNG(NAME) form so the pin shows a name. Out-of-range values are
@@ -349,6 +369,7 @@ export default function QrGenerator() {
     : mode === 'email' ? emailPayload()
     : mode === 'sms' ? smsPayload()
     : mode === 'geo' ? geoPayload()
+    : mode === 'whatsapp' ? whatsappPayload()
     : phonePayload();
 
   const buildOptions = (size) => {
@@ -581,9 +602,9 @@ export default function QrGenerator() {
       slug="qr-code-generator"
       path="/qr-code-generator"
       title="QR Code Generator: Location, WiFi, vCard, Link | ToolNest"
-      description="Make free QR codes for links, WiFi, locations, contacts, email and SMS, or make up to 100 at once. Colors, gradients and a logo."
+      description="Make free QR codes for links, WiFi, WhatsApp, locations, contacts, email and SMS, or up to 100 at once. Colors and a logo."
       h1="QR Code Generator"
-      intro="Turn a link, WiFi network, contact card, email, text message or place on the map into a QR code, style it with colors, gradients, shapes and a center logo, and download it as PNG or SVG. The codes never expire, because your data is encoded directly into the pattern rather than stored on a server, and there is no watermark and no sign-up. Need a whole set? Paste a list below and make up to 100 codes at once, then download them as one ZIP."
+      intro="Turn a link, WiFi network, contact card, email, text message, WhatsApp chat or place on the map into a QR code, style it with colors, gradients, shapes and a center logo, and download it as PNG or SVG. The codes never expire, because your data is encoded directly into the pattern rather than stored on a server, and there is no watermark and no sign-up. Need a whole set? Paste a list below and make up to 100 codes at once, then download them as one ZIP."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -596,6 +617,7 @@ export default function QrGenerator() {
           { id: 'email', name: 'Email' },
           { id: 'sms', name: 'SMS' },
           { id: 'phone', name: 'Phone' },
+          { id: 'whatsapp', name: 'WhatsApp' },
           { id: 'geo', name: 'Location' },
         ].map((m) => (
           <button
@@ -788,6 +810,33 @@ export default function QrGenerator() {
           />
           <p className="hint">Scanning the code starts a call to this number.</p>
         </div>
+      )}
+
+      {mode === 'whatsapp' && (
+        <>
+          <div className="field">
+            <label htmlFor="qr-wa-number">WhatsApp number with country code</label>
+            <input
+              id="qr-wa-number"
+              type="tel"
+              value={whatsapp.number}
+              onChange={(e) => setWhatsapp({ ...whatsapp, number: e.target.value })}
+              placeholder="+977 98XXXXXXXX"
+              autoFocus
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="qr-wa-message">First message (optional)</label>
+            <textarea
+              id="qr-wa-message"
+              value={whatsapp.message}
+              onChange={(e) => setWhatsapp({ ...whatsapp, message: e.target.value })}
+              placeholder="e.g. Hello, I want to book a table"
+            />
+          </div>
+          {whatsappError && <div className="message warn">{whatsappError}</div>}
+          <p className="hint">Scanning the code opens a WhatsApp chat with this number, with the message already typed. Include the country code, such as +977 for Nepal or +1 for the US.</p>
+        </>
       )}
 
       <div className="qr-stage">
