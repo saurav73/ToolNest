@@ -29,6 +29,10 @@ const FAQS = [
     a: 'Pick WhatsApp above, enter the phone number with its country code (for example +977 for Nepal or +1 for the US), and add an optional first message. Scanning the code opens a WhatsApp chat with that number, with your message already typed, so the person only has to tap send. It suits shop counters, menus and business cards where customers would rather chat than call.',
   },
   {
+    q: 'How do I make a calendar event QR code?',
+    a: 'Pick Event above, enter the event title, start and optional end, place and notes. The tool builds a standard calendar entry (iCalendar) inside the code, so scanning it offers to add the event to the phone calendar with the right time, converted to each phone time zone. Tick All day for a date only event. Test the code on an iPhone and an Android phone before printing, because camera support for calendar codes varies.',
+  },
+  {
     q: 'Can I make many QR codes at once?',
     a: 'Yes. Scroll to "Make many codes at once", paste one link or text per line, or upload a .csv or .txt file, and generate up to 100 codes in one run. Each code uses the code and background colors picked above. Download them all as one ZIP file, which also includes a manifest that maps each file name to its row, so you can match codes to products, tables or tickets later.',
   },
@@ -57,7 +61,7 @@ const CONTENT = (
       Pick a content type, fill in the details, and download your QR code as a
       PNG or SVG. Alongside links and plain text you can build a WiFi code
       that joins a network in one scan, a contact card that saves straight to
-      the phone, a pre-filled email or SMS, a one-tap phone call, a WhatsApp chat, or a location
+      the phone, a pre-filled email or SMS, a one-tap phone call, a WhatsApp chat, a calendar event, or a location
       code that opens a spot on the map. Then style
       the code with solid colors, gradients (including an Instagram gradient),
       rounded or dotted modules, shaped corner eyes, and a center image: upload
@@ -79,8 +83,11 @@ const CONTENT = (
       than a typed address. An email code opens the
       mail app with the address, subject and message already filled in, an SMS
       code opens a text message ready to send, a phone code starts a call
-      to the number, and a WhatsApp code opens a chat with that number, with
-      an optional first message already typed. Keep each code to the fields you need: a short payload
+      to the number, a WhatsApp code opens a chat with that number, with
+      an optional first message already typed, and an event code carries a
+      calendar entry with title, start, end, place and notes, so scanning it
+      offers to add the event to the phone calendar, which suits invitations,
+      posters and tickets far better than asking guests to type the date. Keep each code to the fields you need: a short payload
       makes a simpler pattern that scans faster and at smaller sizes.
     </p>
     <h2>Make many codes at once</h2>
@@ -238,7 +245,7 @@ function luminance(hex) {
 
 export default function QrGenerator() {
   const [text, setText] = useState('');
-  const [mode, setMode] = useState('text'); // text | wifi | vcard | email | sms | phone | whatsapp | geo
+  const [mode, setMode] = useState('text'); // text | wifi | vcard | email | sms | phone | whatsapp | geo | event
   const [wifi, setWifi] = useState({ ssid: '', password: '', security: 'WPA', hidden: false });
   const [showWifiPassword, setShowWifiPassword] = useState(false);
   const [vcard, setVcard] = useState({ firstName: '', lastName: '', phone: '', email: '', org: '', title: '', website: '' });
@@ -247,6 +254,7 @@ export default function QrGenerator() {
   const [phone, setPhone] = useState('');
   const [whatsapp, setWhatsapp] = useState({ number: '', message: '' });
   const [geo, setGeo] = useState({ lat: '', lng: '', label: '' });
+  const [event, setEvent] = useState({ title: '', start: '', end: '', allDay: false, location: '', notes: '' });
   const [fg, setFg] = useState('#000000');
   const [bg, setBg] = useState('#ffffff');
   const [gradientId, setGradientId] = useState('');
@@ -363,6 +371,36 @@ export default function QrGenerator() {
       : `geo:${lat},${lng}`;
   };
 
+  /* Calendar event (iCalendar VEVENT, RFC 5545): title, UTC start and end,
+     optional place and notes, commas and semicolons escaped. An empty end
+     means one hour; all day events use date values with the end date
+     exclusive, so a one day event ends the next morning in the data. */
+  const escapeIcal = (v) => v.replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,');
+  const icalUtc = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const eventStart = event.start ? new Date(event.start) : null;
+  const eventEnd = event.end ? new Date(event.end) : null;
+  const eventError = mode === 'event' && event.title.trim() && event.start
+    && (!eventStart || Number.isNaN(eventStart.getTime()) || (eventEnd && (Number.isNaN(eventEnd.getTime()) || (event.allDay ? eventEnd < eventStart : eventEnd <= eventStart))))
+    ? 'The event end must be after the start. Fix the dates, or clear the end to use one hour.'
+    : '';
+  const eventPayload = () => {
+    if (!event.title.trim() || !eventStart || Number.isNaN(eventStart.getTime()) || eventError) return '';
+    const lines = ['BEGIN:VEVENT', `SUMMARY:${escapeIcal(event.title.trim())}`];
+    if (event.allDay) {
+      const day = (d) => d.toISOString().slice(0, 10).replace(/-/g, '');
+      const last = eventEnd || eventStart;
+      const exclusive = new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), last.getUTCDate() + 1));
+      lines.push(`DTSTART;VALUE=DATE:${day(eventStart)}`, `DTEND;VALUE=DATE:${day(exclusive)}`);
+    } else {
+      const end = eventEnd || new Date(eventStart.getTime() + 60 * 60 * 1000);
+      lines.push(`DTSTART:${icalUtc(eventStart)}`, `DTEND:${icalUtc(end)}`);
+    }
+    if (event.location.trim()) lines.push(`LOCATION:${escapeIcal(event.location.trim())}`);
+    if (event.notes.trim()) lines.push(`DESCRIPTION:${escapeIcal(event.notes.trim())}`);
+    lines.push('END:VEVENT');
+    return lines.join('\n');
+  };
+
   const payload = mode === 'text' ? text
     : mode === 'wifi' ? wifiPayload()
     : mode === 'vcard' ? vcardPayload()
@@ -370,6 +408,7 @@ export default function QrGenerator() {
     : mode === 'sms' ? smsPayload()
     : mode === 'geo' ? geoPayload()
     : mode === 'whatsapp' ? whatsappPayload()
+    : mode === 'event' ? eventPayload()
     : phonePayload();
 
   const buildOptions = (size) => {
@@ -602,9 +641,9 @@ export default function QrGenerator() {
       slug="qr-code-generator"
       path="/qr-code-generator"
       title="QR Code Generator: Location, WiFi, vCard, Link | ToolNest"
-      description="Make free QR codes for links, WiFi, WhatsApp, locations, contacts, email and SMS, or up to 100 at once. Colors and a logo."
+      description="Make free QR codes for links, WiFi, WhatsApp, events, locations, contacts, email and SMS, or up to 100 at once. Colors and a logo."
       h1="QR Code Generator"
-      intro="Turn a link, WiFi network, contact card, email, text message, WhatsApp chat or place on the map into a QR code, style it with colors, gradients, shapes and a center logo, and download it as PNG or SVG. The codes never expire, because your data is encoded directly into the pattern rather than stored on a server, and there is no watermark and no sign-up. Need a whole set? Paste a list below and make up to 100 codes at once, then download them as one ZIP."
+      intro="Turn a link, WiFi network, contact card, email, text message, WhatsApp chat, calendar event or place on the map into a QR code, style it with colors, gradients, shapes and a center logo, and download it as PNG or SVG. The codes never expire, because your data is encoded directly into the pattern rather than stored on a server, and there is no watermark and no sign-up. Need a whole set? Paste a list below and make up to 100 codes at once, then download them as one ZIP."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -619,6 +658,7 @@ export default function QrGenerator() {
           { id: 'phone', name: 'Phone' },
           { id: 'whatsapp', name: 'WhatsApp' },
           { id: 'geo', name: 'Location' },
+          { id: 'event', name: 'Event' },
         ].map((m) => (
           <button
             key={m.id}
@@ -836,6 +876,38 @@ export default function QrGenerator() {
           </div>
           {whatsappError && <div className="message warn">{whatsappError}</div>}
           <p className="hint">Scanning the code opens a WhatsApp chat with this number, with the message already typed. Include the country code, such as +977 for Nepal or +1 for the US.</p>
+        </>
+      )}
+
+      {mode === 'event' && (
+        <>
+          <div className="field">
+            <label htmlFor="qr-event-title">Event title</label>
+            <input id="qr-event-title" type="text" value={event.title} onChange={(e) => setEvent({ ...event, title: e.target.value })} placeholder="e.g. Maya and Arjun wedding" autoFocus />
+          </div>
+          <div className="checks">
+            <label><input type="checkbox" checked={event.allDay} onChange={(e) => setEvent({ ...event, allDay: e.target.checked, start: '', end: '' })} /> All day event (dates only, no times)</label>
+          </div>
+          <div className="row">
+            <div className="field">
+              <label htmlFor="qr-event-start">Starts</label>
+              <input id="qr-event-start" type={event.allDay ? 'date' : 'datetime-local'} value={event.start} onChange={(e) => setEvent({ ...event, start: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="qr-event-end">Ends (optional)</label>
+              <input id="qr-event-end" type={event.allDay ? 'date' : 'datetime-local'} value={event.end} onChange={(e) => setEvent({ ...event, end: e.target.value })} />
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="qr-event-location">Place (optional)</label>
+            <input id="qr-event-location" type="text" value={event.location} onChange={(e) => setEvent({ ...event, location: e.target.value })} placeholder="e.g. City Hall, Main Street" />
+          </div>
+          <div className="field">
+            <label htmlFor="qr-event-notes">Notes (optional)</label>
+            <textarea id="qr-event-notes" value={event.notes} onChange={(e) => setEvent({ ...event, notes: e.target.value })} placeholder="e.g. Doors open 30 minutes early" />
+          </div>
+          {eventError && <div className="message warn">{eventError}</div>}
+          <p className="hint">Scanning the code offers to add this event to the phone calendar. Enter the time where the event happens; with no end time the event lasts one hour. Test it on an iPhone and an Android phone before printing, because camera support varies.</p>
         </>
       )}
 

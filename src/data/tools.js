@@ -42,8 +42,8 @@ export const TOOLS = [
     path: '/qr-code-generator',
     name: 'QR Code Generator',
     category: 'Generators',
-    blurb: 'Turn a link, WiFi network, contact card, location, WhatsApp chat, email or SMS into a QR code, styled with colors and a logo, or make up to 100 at once from a list and download them as one ZIP.',
-    keywords: 'qr code maker, create qr code, qr generator, wifi qr code, vcard qr code, qr code for wifi, location qr code, geo qr code, qr code for a place, bulk qr code generator, multiple qr codes, whatsapp qr code, qr code for whatsapp',
+    blurb: 'Turn a link, WiFi network, contact card, location, WhatsApp chat, calendar event, email or SMS into a QR code, styled with colors and a logo, or make up to 100 at once from a list and download them as one ZIP.',
+    keywords: 'qr code maker, create qr code, qr generator, wifi qr code, vcard qr code, qr code for wifi, location qr code, geo qr code, qr code for a place, bulk qr code generator, multiple qr codes, whatsapp qr code, qr code for whatsapp, calendar event qr code, add to calendar qr code, event qr code',
   },
   {
     slug: 'json-formatter',
