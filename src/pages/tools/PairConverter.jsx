@@ -22,6 +22,7 @@ export default function PairConverter({ slug, path, title, description, h1, intr
   const [outputs, setOutputs] = useState([]); // [{ name, blob, url, sourceName, error }]
   const [quality, setQuality] = useState(92);
   const [resizeWidth, setResizeWidth] = useState('');
+  const [bgColor, setBgColor] = useState('#ffffff');
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
@@ -57,7 +58,7 @@ export default function PairConverter({ slug, path, title, description, h1, intr
     if (to.mime === 'image/jpeg') {
       const ctx = canvas.getContext('2d');
       ctx.globalCompositeOperation = 'destination-over';
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = bgColor;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     const blob = await canvasToBlob(canvas, to.mime, lossy ? quality / 100 : undefined);
@@ -226,6 +227,17 @@ export default function PairConverter({ slug, path, title, description, h1, intr
               <p className="hint">Higher quality means a bigger file. 92 percent is a good balance for photos; 75 to 85 percent looks nearly identical at a much smaller size.</p>
             </div>
           )}
+          {to.mime === 'image/jpeg' && (
+            <div className="field">
+              <label htmlFor="pc-bg">Background for transparent areas</label>
+              <input id="pc-bg" type="color" value={bgColor} onChange={(e) => { setBgColor(e.target.value); setResult(null); }} style={{ height: 48, width: '100%' }} />
+              <div className="btn-row">
+                <button type="button" className="btn secondary" onClick={() => { setBgColor('#ffffff'); setResult(null); }}>White</button>
+                <button type="button" className="btn secondary" onClick={() => { setBgColor('#000000'); setResult(null); }}>Black</button>
+              </div>
+              <p className="hint">JPG cannot store transparency, so see through areas become this color ({bgColor}). White suits documents and listings; black or a brand color suits dark pages. Opaque images are unchanged.</p>
+            </div>
+          )}
           <div className="field">
             <label htmlFor="pc-resize">Resize while converting (optional, max width in px)</label>
             <input
@@ -279,6 +291,17 @@ export default function PairConverter({ slug, path, title, description, h1, intr
                 onChange={(e) => { setQuality(Number(e.target.value)); setOutputs([]); }}
               />
               <p className="hint">Higher quality means a bigger file. 92 percent is a good balance for photos; 75 to 85 percent looks nearly identical at a much smaller size.</p>
+            </div>
+          )}
+          {to.mime === 'image/jpeg' && (
+            <div className="field">
+              <label htmlFor="pc-batch-bg">Background for transparent areas</label>
+              <input id="pc-batch-bg" type="color" value={bgColor} onChange={(e) => { setBgColor(e.target.value); setOutputs([]); }} style={{ height: 48, width: '100%' }} />
+              <div className="btn-row">
+                <button type="button" className="btn secondary" onClick={() => { setBgColor('#ffffff'); setOutputs([]); }}>White</button>
+                <button type="button" className="btn secondary" onClick={() => { setBgColor('#000000'); setOutputs([]); }}>Black</button>
+              </div>
+              <p className="hint">JPG cannot store transparency, so see through areas become this color ({bgColor}). White suits documents and listings; black or a brand color suits dark pages. Opaque images are unchanged.</p>
             </div>
           )}
           <div className="field">

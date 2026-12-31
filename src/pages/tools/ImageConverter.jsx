@@ -17,7 +17,7 @@ const FAQS = [
   },
   {
     q: 'When should I convert PNG to JPG?',
-    a: 'When the image is a photo and file size matters more than pixel-perfect quality: uploading to a website, sending by email or posting where PNG is not accepted. JPG has no transparency, so transparent areas are filled with white in this converter.',
+    a: 'When the image is a photo and file size matters more than pixel-perfect quality: uploading to a website, sending by email or posting where PNG is not accepted. JPG has no transparency, so transparent areas are filled with the background color you pick in this converter, white by default, black or any custom color for dark pages and brand backdrops.',
   },
   {
     q: 'Why convert to WebP?',
@@ -37,7 +37,7 @@ const FAQS = [
   },
   {
     q: 'Can I convert an SVG logo or icon to PNG or JPG?',
-    a: 'Yes. SVG files are accepted as input, one at a time or in a batch, and convert to PNG, JPG or WebP. Because an SVG is a vector, it is rendered crisply at 1024 pixels on its longest side (or its own size when that is larger) instead of the tiny default some browsers use, and the max width field can shrink it further in the same step. PNG and WebP keep the transparent background; JPG fills it with white. An SVG that links to outside fonts or images may render without those parts, since browsers block external references for safety.',
+    a: 'Yes. SVG files are accepted as input, one at a time or in a batch, and convert to PNG, JPG or WebP. Because an SVG is a vector, it is rendered crisply at 1024 pixels on its longest side (or its own size when that is larger) instead of the tiny default some browsers use, and the max width field can shrink it further in the same step. PNG and WebP keep the transparent background; JPG fills it with the background color you pick, white by default. An SVG that links to outside fonts or images may render without those parts, since browsers block external references for safety.',
   },
   {
     q: 'Is my image uploaded for conversion?',
@@ -81,7 +81,7 @@ const CONTENT = (
       canvas at the exact same width and height, and then encodes the pixels again
       using the rules of the new format. That re-encode is where the differences
       appear. Encoding to JPG applies lossy compression and drops transparency,
-      which is why this converter paints a white background behind see through
+      which is why this converter paints your chosen background color behind see through
       areas first. Encoding to PNG stores every pixel exactly, so nothing is lost
       but files grow. Encoding to WebP uses a newer method that can work either
       way, keeping detail while storing it more efficiently. Because the pixels
@@ -91,7 +91,7 @@ const CONTENT = (
     <h2>Practical tips for cleaner conversions</h2>
     <ul>
       <li><strong>Convert from the best source you have:</strong> converting a small, heavily compressed JPG to PNG does not restore quality, it just makes a bigger file with the same flaws.</li>
-      <li><strong>Think about transparency before you start:</strong> if a logo has a transparent background and you convert it to JPG, the background becomes solid white. Keep a PNG or WebP master if you still need the transparency.</li>
+      <li><strong>Think about transparency before you start:</strong> if a logo has a transparent background and you convert it to JPG, pick a background color that matches where it will sit, white for documents, black or a brand color for dark pages. Keep a PNG or WebP master if you still need the transparency.</li>
       <li><strong>Check the result size before sending:</strong> a PNG converted from a large photo can be several megabytes. If the destination has an upload limit, convert to JPG or WebP instead.</li>
       <li><strong>Test where the file will be used:</strong> open the converted image in the actual app, form or website that needs it, not just in your photo viewer.</li>
       <li><strong>Rename clearly:</strong> add the new format or purpose to the file name, such as logo-web.webp, so versions do not get mixed up later.</li>
@@ -113,7 +113,7 @@ const CONTENT = (
       <li><strong>Just renaming the extension:</strong> changing photo.png to photo.jpg by renaming does not convert anything. The file contents stay PNG, and many apps will refuse to open it.</li>
       <li><strong>Converting back and forth repeatedly:</strong> every trip through JPG loses a little more detail. Always convert from the original master, not from a previous conversion.</li>
       <li><strong>Expecting PNG to fix a blurry JPG:</strong> conversion cannot invent detail that was never saved. If the source is soft, every format made from it will be soft.</li>
-      <li><strong>Forgetting about background color:</strong> transparent areas turn white in JPG. If your design needs a dark background, convert to PNG or WebP, or place the JPG on a matching backdrop.</li>
+      <li><strong>Forgetting about background color:</strong> transparent areas take the background color you pick in JPG, white unless you change it. A white logo on the default white background disappears, so switch to black or a brand color first.</li>
       <li><strong>Sending WebP to software that cannot read it:</strong> a few older desktop programs and print shops still struggle with WebP. Send JPG when you are unsure what the other side uses.</li>
     </ul>
     <p>
@@ -132,6 +132,7 @@ export default function ImageConverter() {
   const [target, setTarget] = useState(TARGETS[0]);
   const [quality, setQuality] = useState(92);
   const [resizeWidth, setResizeWidth] = useState('');
+  const [bgColor, setBgColor] = useState('#ffffff');
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
@@ -165,7 +166,7 @@ export default function ImageConverter() {
     if (target.id === 'image/jpeg') {
       const ctx = canvas.getContext('2d');
       ctx.globalCompositeOperation = 'destination-over';
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = bgColor;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
     const blob = await canvasToBlob(canvas, target.id, target.id === 'image/png' ? undefined : quality / 100);
@@ -332,6 +333,17 @@ export default function ImageConverter() {
               <p className="hint">Higher quality means a bigger file. 92 percent is a good balance for photos; 75 to 85 percent looks nearly identical at a much smaller size.</p>
             </div>
           )}
+          {target.id === 'image/jpeg' && (
+            <div className="field">
+              <label htmlFor="conv-bg">Background for transparent areas</label>
+              <input id="conv-bg" type="color" value={bgColor} onChange={(e) => { setBgColor(e.target.value); setResult(null); }} style={{ height: 48, width: '100%' }} />
+              <div className="btn-row">
+                <button type="button" className="btn secondary" onClick={() => { setBgColor('#ffffff'); setResult(null); }}>White</button>
+                <button type="button" className="btn secondary" onClick={() => { setBgColor('#000000'); setResult(null); }}>Black</button>
+              </div>
+              <p className="hint">JPG cannot store transparency, so see through areas become this color ({bgColor}). White suits documents and listings; black or a brand color suits dark pages. Opaque images are unchanged.</p>
+            </div>
+          )}
           <div className="field">
             <label htmlFor="conv-resize">Resize while converting (optional, max width in px)</label>
             <input
@@ -394,6 +406,17 @@ export default function ImageConverter() {
                 onChange={(e) => { setQuality(Number(e.target.value)); setOutputs([]); }}
               />
               <p className="hint">Higher quality means a bigger file. 92 percent is a good balance for photos; 75 to 85 percent looks nearly identical at a much smaller size.</p>
+            </div>
+          )}
+          {target.id === 'image/jpeg' && (
+            <div className="field">
+              <label htmlFor="conv-batch-bg">Background for transparent areas</label>
+              <input id="conv-batch-bg" type="color" value={bgColor} onChange={(e) => { setBgColor(e.target.value); setOutputs([]); }} style={{ height: 48, width: '100%' }} />
+              <div className="btn-row">
+                <button type="button" className="btn secondary" onClick={() => { setBgColor('#ffffff'); setOutputs([]); }}>White</button>
+                <button type="button" className="btn secondary" onClick={() => { setBgColor('#000000'); setOutputs([]); }}>Black</button>
+              </div>
+              <p className="hint">JPG cannot store transparency, so see through areas become this color ({bgColor}). White suits documents and listings; black or a brand color suits dark pages. Opaque images are unchanged.</p>
             </div>
           )}
           <div className="field">

@@ -132,8 +132,8 @@ export const TOOLS = [
     path: '/image-converter',
     name: 'Image Converter',
     category: 'Image Tools',
-    blurb: 'Convert JPG, PNG, WebP, GIF, BMP and SVG images to JPG, PNG or WebP right in your browser, with a quality slider, optional resize in the same step, and batch conversion with ZIP download.',
-    keywords: 'jpg to png, png to jpg, webp converter, gif to jpg, bmp to jpg, svg to png, svg to jpg, convert image, resize while converting',
+    blurb: 'Convert JPG, PNG, WebP, GIF, BMP and SVG images to JPG, PNG or WebP right in your browser, with a quality slider, a background color for transparent areas in JPG, optional resize, and batch conversion with ZIP download.',
+    keywords: 'jpg to png, png to jpg, webp converter, gif to jpg, bmp to jpg, svg to png, svg to jpg, convert image, resize while converting, png to jpg background color, transparent to jpg black background',
   },
   {
     slug: 'png-to-jpg',

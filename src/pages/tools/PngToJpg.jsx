@@ -8,7 +8,7 @@ const FAQS = [
   },
   {
     q: 'What happens to transparent parts of my PNG?',
-    a: 'JPG has no transparency, so see through areas are placed on a solid white background during conversion. If your design needs the transparency, convert to WebP instead, which keeps it.',
+    a: 'JPG has no transparency, so see through areas are placed on the background color you pick during conversion, white by default, or black or any custom color for dark pages. If your design needs the transparency, convert to WebP instead, which keeps it.',
   },
   {
     q: 'Is my image uploaded to a server?',
@@ -49,8 +49,8 @@ const CONTENT = (
       a canvas, and encodes it again using the JPG rules. Two things happen in
       that re-encode. First, lossy compression groups similar colors together,
       which is where the big size saving comes from. Second, because JPG cannot
-      store transparency, any see through areas are set onto a white
-      background. Metadata from the original, such as camera settings and
+      store transparency, any see through areas are set onto the background color you pick,
+      white by default. Metadata from the original, such as camera settings and
       location tags, does not carry across, which many people count as a
       privacy bonus when sharing photos publicly.
     </p>
@@ -59,7 +59,7 @@ const CONTENT = (
       <li><strong>Always convert from the original PNG.</strong> Converting a JPG that was already made from a PNG cannot bring detail back; it only adds another round of loss.</li>
       <li><strong>Check graphics with text closely.</strong> Photos survive JPG beautifully, but screenshots with small text or thin lines can look softer. Zoom in on the preview before you rely on it.</li>
       <li><strong>Keep a PNG master of logos and artwork.</strong> Convert copies for sharing, and keep the lossless original for future edits.</li>
-      <li><strong>Mind the white background.</strong> If a transparent logo will sit on a dark page, the white box from a JPG will show. Use WebP for that job instead.</li>
+      <li><strong>Pick the background color.</strong> If a transparent logo will sit on a dark page, switch the background from white to black or your brand color before converting, so no white box shows.</li>
     </ul>
     <h2>A worked example</h2>
     <p>

@@ -8,7 +8,7 @@ const FAQS = [
   },
   {
     q: 'What happens to transparent areas in my WebP?',
-    a: 'JPG cannot store transparency, so see through areas are placed on a white background during conversion. If the transparency matters, convert to PNG instead, which keeps it.',
+    a: 'JPG cannot store transparency, so see through areas are placed on the background color you pick during conversion, white by default, or black or any custom color for dark pages. If the transparency matters, convert to PNG instead, which keeps it.',
   },
   {
     q: 'Will the JPG look worse than the WebP?',
@@ -46,15 +46,15 @@ const CONTENT = (
       that grid as a JPG at the quality you set on the slider (92 percent by default). Two changes happen in that
       step. Lossy compression discards detail your eyes are unlikely to miss,
       which is where the size saving comes from. And because JPG has no
-      transparency channel, any transparent areas in the WebP are set onto a
-      white background. WebP metadata does not carry across, so the JPG is a
+      transparency channel, any transparent areas in the WebP are set onto the background color
+      you pick, white by default. WebP metadata does not carry across, so the JPG is a
       clean, standard file any system can read.
     </p>
     <h2>Quality tips for WebP to JPG</h2>
     <ul>
       <li><strong>Convert from the original WebP.</strong> Saving a screenshot of the image, or converting a copy of a copy, starts from worse pixels. Always use the file you originally saved.</li>
       <li><strong>Choose PNG for graphics with text.</strong> JPG softens sharp edges slightly. Screenshots, diagrams and logos with small text stay crisper as PNG.</li>
-      <li><strong>Remember the white background.</strong> A transparent product shot becomes a white box image as JPG. That suits most listings, but check it matches your page design.</li>
+      <li><strong>Pick the background color.</strong> A transparent product shot takes the background you choose as JPG, white for most listings, or a color that matches your page design.</li>
       <li><strong>Keep the WebP if the image lives on your website.</strong> WebP is the better web format. Convert to JPG only for sharing, submitting or using the image outside the web.</li>
     </ul>
     <h2>A worked example</h2>
