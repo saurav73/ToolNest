@@ -33,6 +33,10 @@ const FAQS = [
     a: 'Yes. The Download report button saves a plain text file with every count on the page, including reading and speaking time, both readability scores and the keyword density table for the phrase length you picked, so you can attach it to an assignment or keep it with a draft.',
   },
   {
+    q: 'Can I set a word count goal?',
+    a: 'Yes. Type your target in the Word goal box, or tap a preset such as 500 or 1,000 words. The progress bar shows how far you have got, how many words are left, and when you go over. The goal is remembered in this browser only, with no account needed.',
+  },
+  {
     q: 'Is my text saved or uploaded anywhere?',
     a: 'No. The counter runs entirely in your browser. Your text is never sent to a server, and your draft is stored only in this browser on your own device so you can resume later.',
   },
@@ -51,7 +55,7 @@ const CONTENT = (
       buttons above it switch the table to repeated 2 word or 3 word phrases, so
       you can spot repetition and check that your key terms and key phrases get
       the attention they deserve.
-      Download the full report as a text file when you need to keep the numbers
+      Set a word goal and watch the progress bar fill as you write, then download the full report as a text file when you need to keep the numbers
       with a draft. Your draft is saved automatically in your browser only, so
       closing the tab never loses it.
     </p>
@@ -123,6 +127,13 @@ const CONTENT = (
 
 export default function WordCounter() {
   const [phraseLength, setPhraseLength] = useState(1);
+  const [goal, setGoal] = useState(() => {
+    try {
+      return localStorage.getItem('toolnest:word-counter-goal') || '';
+    } catch {
+      return '';
+    }
+  });
   const [excludeCommon, setExcludeCommon] = useState(true);
   const [text, setText] = useState(() => {
     try {
@@ -142,6 +153,15 @@ export default function WordCounter() {
     }, 300);
     return () => clearTimeout(t);
   }, [text]);
+
+  useEffect(() => {
+    try {
+      if (goal) localStorage.setItem('toolnest:word-counter-goal', goal);
+      else localStorage.removeItem('toolnest:word-counter-goal');
+    } catch {
+      /* storage unavailable; goal still works for this visit */
+    }
+  }, [goal]);
 
   const stats = useMemo(() => {
     const words = tokenizeWords(text);
@@ -166,7 +186,11 @@ export default function WordCounter() {
     };
   }, [text, phraseLength, excludeCommon]);
 
-  const summary = `Words: ${stats.words}\nCharacters: ${stats.chars}\nSentences: ${stats.sentences}\nParagraphs: ${stats.paragraphs}\nReading time: ${formatDuration(stats.readingSecs)}\nSpeaking time: ${formatDuration(stats.speakingSecs)}\nReading ease: ${stats.readingEase}${stats.easeLabel ? ` (${stats.easeLabel})` : ''}\nGrade level: ${stats.gradeLevel}`;
+  const goalNum = parseInt(goal, 10);
+  const hasGoal = Number.isFinite(goalNum) && goalNum > 0;
+  const goalPct = hasGoal ? Math.min(100, Math.round((stats.words / goalNum) * 100)) : 0;
+  const goalLeft = hasGoal ? goalNum - stats.words : 0;
+  const summary = `Words: ${stats.words}\nCharacters: ${stats.chars}\nSentences: ${stats.sentences}\nParagraphs: ${stats.paragraphs}\nReading time: ${formatDuration(stats.readingSecs)}\nSpeaking time: ${formatDuration(stats.speakingSecs)}\nReading ease: ${stats.readingEase}${stats.easeLabel ? ` (${stats.easeLabel})` : ''}\nGrade level: ${stats.gradeLevel}${hasGoal ? `\nWord goal: ${stats.words} of ${goalNum} (${goalPct}%)` : ''}`;
 
   const [uploadError, setUploadError] = useState('');
 
@@ -199,9 +223,9 @@ export default function WordCounter() {
       slug="word-counter"
       path="/word-counter"
       title="Free Word Counter + Readability Score Online | ToolNest"
-      description="Count words free online with readability scores and keyword density for 1, 2 or 3 word phrases. Upload a .txt file or download a report."
+      description="Count words free online with a word goal tracker, readability scores and keyword density. Upload a .txt file or download a full report."
       h1="Word Counter"
-      intro="Count words online free as you type, upload a .txt file, or download a full report: characters, sentences, paragraphs, reading and speaking time, readability scores and keyword density for single words or 2 and 3 word phrases. Completely private: your text never leaves your browser."
+      intro="Count words online free as you type, set a word goal, upload a .txt file, or download a full report: characters, sentences, paragraphs, reading and speaking time, readability scores and keyword density for single words or 2 and 3 word phrases. Completely private: your text never leaves your browser."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -235,6 +259,48 @@ export default function WordCounter() {
         <div className="stat"><div className="num" title={stats.easeLabel}>{stats.readingEase}</div><div className="lbl">Reading ease</div></div>
         <div className="stat"><div className="num">{stats.gradeLevel}</div><div className="lbl">Grade level</div></div>
       </div>
+      <h3 style={{ marginTop: 24 }}>Word goal</h3>
+      <div className="btn-row" style={{ alignItems: 'center' }}>
+        <label htmlFor="word-goal">Target words</label>
+        <input
+          id="word-goal"
+          type="number"
+          min="1"
+          inputMode="numeric"
+          value={goal}
+          onChange={(e) => setGoal(e.target.value.replace(/[^0-9]/g, ''))}
+          placeholder="e.g. 1000"
+          style={{ width: 110 }}
+        />
+        {[250, 500, 1000, 1500, 2000].map((n) => (
+          <button key={n} type="button" className="btn secondary" onClick={() => setGoal(String(n))}>
+            {n.toLocaleString()}
+          </button>
+        ))}
+        {hasGoal && (
+          <button type="button" className="btn ghost" onClick={() => setGoal('')}>Clear goal</button>
+        )}
+      </div>
+      {hasGoal && (
+        <div style={{ marginTop: 10 }}>
+          <div
+            role="progressbar"
+            aria-valuenow={goalPct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label="Progress toward word goal"
+            style={{ height: 14, borderRadius: 7, background: '#e5e7eb', overflow: 'hidden' }}
+          >
+            <div style={{ height: '100%', width: `${goalPct}%`, background: goalLeft < 0 ? '#b3261e' : '#16a34a', transition: 'width 0.2s' }} />
+          </div>
+          <p style={{ marginTop: 6 }}>
+            {stats.words.toLocaleString()} of {goalNum.toLocaleString()} words ({goalPct}%)
+            {goalLeft > 0 && ` - ${goalLeft.toLocaleString()} words to go`}
+            {goalLeft === 0 && ' - goal reached'}
+            {goalLeft < 0 && ` - ${Math.abs(goalLeft).toLocaleString()} words over`}
+          </p>
+        </div>
+      )}
       <div className="btn-row">
         <CopyButton text={summary} label="Copy summary" />
         <button type="button" className="btn secondary" onClick={downloadReport} disabled={!text}>Download report</button>
