@@ -3,7 +3,7 @@ import ToolLayout from '../../components/ToolLayout.jsx';
 import CopyButton from '../../components/CopyButton.jsx';
 import { downloadBlob } from '../../lib/files.js';
 import {
-  tokenizeWords, countSentences, countParagraphs, topKeywordPhrases, formatDuration,
+  tokenizeWords, countSentences, splitSentences, countParagraphs, topKeywordPhrases, formatDuration,
   totalSyllables, fleschReadingEase, fleschKincaidGrade, readingEaseLabel,
 } from '../../lib/text.js';
 
@@ -37,6 +37,10 @@ const FAQS = [
     a: 'Yes. Type your target in the Word goal box, or tap a preset such as 500 or 1,000 words. The progress bar shows how far you have got, how many words are left, and when you go over. The goal is remembered in this browser only, with no account needed.',
   },
   {
+    q: 'How does sentence length highlighting work?',
+    a: 'Tick Highlight sentence length and each sentence is coloured by how many words it holds: short sentences up to 10 words, medium up to 20, long up to 30, and very long over 30. A good mix of colours usually means varied rhythm. A wall of orange and red means many sentences could be split, since an average sentence for easy reading runs about 15 to 20 words.',
+  },
+  {
     q: 'Is my text saved or uploaded anywhere?',
     a: 'No. The counter runs entirely in your browser. Your text is never sent to a server, and your draft is stored only in this browser on your own device so you can resume later.',
   },
@@ -55,7 +59,7 @@ const CONTENT = (
       buttons above it switch the table to repeated 2 word or 3 word phrases, so
       you can spot repetition and check that your key terms and key phrases get
       the attention they deserve.
-      Set a word goal and watch the progress bar fill as you write, then download the full report as a text file when you need to keep the numbers
+      Set a word goal and watch the progress bar fill as you write, tick Highlight sentence length to see short, medium, long and very long sentences in colour so you can fix the rhythm, then download the full report as a text file when you need to keep the numbers
       with a draft. Your draft is saved automatically in your browser only, so
       closing the tab never loses it.
     </p>
@@ -135,6 +139,7 @@ export default function WordCounter() {
     }
   });
   const [excludeCommon, setExcludeCommon] = useState(true);
+  const [showFlow, setShowFlow] = useState(false);
   const [text, setText] = useState(() => {
     try {
       return localStorage.getItem('toolnest:word-counter') || '';
@@ -183,6 +188,7 @@ export default function WordCounter() {
       easeLabel: readingEaseLabel(ease),
       gradeLevel: grade == null ? 'N/A' : grade.toFixed(1),
       keywords: topKeywordPhrases(text, wordCount, 10, { phraseLength, excludeCommon }),
+      sentenceList: splitSentences(text),
     };
   }, [text, phraseLength, excludeCommon]);
 
@@ -190,7 +196,16 @@ export default function WordCounter() {
   const hasGoal = Number.isFinite(goalNum) && goalNum > 0;
   const goalPct = hasGoal ? Math.min(100, Math.round((stats.words / goalNum) * 100)) : 0;
   const goalLeft = hasGoal ? goalNum - stats.words : 0;
-  const summary = `Words: ${stats.words}\nCharacters: ${stats.chars}\nSentences: ${stats.sentences}\nParagraphs: ${stats.paragraphs}\nReading time: ${formatDuration(stats.readingSecs)}\nSpeaking time: ${formatDuration(stats.speakingSecs)}\nReading ease: ${stats.readingEase}${stats.easeLabel ? ` (${stats.easeLabel})` : ''}\nGrade level: ${stats.gradeLevel}${hasGoal ? `\nWord goal: ${stats.words} of ${goalNum} (${goalPct}%)` : ''}`;
+  const flowBands = [
+    { label: 'Short (up to 10 words)', max: 10, bg: '#dcfce7' },
+    { label: 'Medium (11 to 20 words)', max: 20, bg: '#fef9c3' },
+    { label: 'Long (21 to 30 words)', max: 30, bg: '#ffedd5' },
+    { label: 'Very long (over 30 words)', max: Infinity, bg: '#fee2e2' },
+  ];
+  const bandFor = (n) => flowBands.find((b) => n <= b.max);
+  const longCount = stats.sentenceList.filter((x) => x.words > 20).length;
+  const longest = stats.sentenceList.reduce((m, x) => Math.max(m, x.words), 0);
+  const summary = `Words: ${stats.words}\nCharacters: ${stats.chars}\nSentences: ${stats.sentences}\nParagraphs: ${stats.paragraphs}\nReading time: ${formatDuration(stats.readingSecs)}\nSpeaking time: ${formatDuration(stats.speakingSecs)}\nReading ease: ${stats.readingEase}${stats.easeLabel ? ` (${stats.easeLabel})` : ''}\nGrade level: ${stats.gradeLevel}${hasGoal ? `\nWord goal: ${stats.words} of ${goalNum} (${goalPct}%)` : ''}${stats.sentenceList.length ? `\nLong sentences (over 20 words): ${longCount} of ${stats.sentenceList.length}\nLongest sentence: ${longest} words` : ''}`;
 
   const [uploadError, setUploadError] = useState('');
 
@@ -223,9 +238,9 @@ export default function WordCounter() {
       slug="word-counter"
       path="/word-counter"
       title="Free Word Counter + Readability Score Online | ToolNest"
-      description="Count words free online with a word goal tracker, readability scores and keyword density. Upload a .txt file or download a full report."
+      description="Count words free online with a word goal, sentence length highlighting, readability scores and keyword density. Download a full report."
       h1="Word Counter"
-      intro="Count words online free as you type, set a word goal, upload a .txt file, or download a full report: characters, sentences, paragraphs, reading and speaking time, readability scores and keyword density for single words or 2 and 3 word phrases. Completely private: your text never leaves your browser."
+      intro="Count words online free as you type, set a word goal, highlight sentence lengths to check your flow, upload a .txt file, or download a full report: characters, sentences, paragraphs, reading and speaking time, readability scores and keyword density. Completely private: your text never leaves your browser."
       faqs={FAQS}
       content={CONTENT}
     >
@@ -309,6 +324,39 @@ export default function WordCounter() {
 
       {stats.words > 0 && (
         <>
+          <h3 style={{ marginTop: 24 }}>Sentence flow</h3>
+          <div className="checks">
+            <label>
+              <input
+                type="checkbox"
+                checked={showFlow}
+                onChange={(e) => setShowFlow(e.target.checked)}
+              />
+              Highlight sentence length
+            </label>
+          </div>
+          {showFlow && (
+            <div style={{ marginTop: 10 }}>
+              <p>
+                {longCount} of {stats.sentenceList.length} sentences run over 20 words.
+                Longest sentence: {longest} words. A mix of colours usually means good rhythm.
+              </p>
+              <div className="btn-row" aria-label="Sentence length legend">
+                {flowBands.map((b) => (
+                  <span key={b.label} style={{ background: b.bg, padding: '2px 8px', borderRadius: 4 }}>
+                    {b.label}: {stats.sentenceList.filter((x) => bandFor(x.words) === b).length}
+                  </span>
+                ))}
+              </div>
+              <p style={{ marginTop: 10, lineHeight: 1.9, whiteSpace: 'pre-wrap' }}>
+                {stats.sentenceList.map((x, i) => (
+                  <span key={i} title={`${x.words} words`} style={{ background: bandFor(x.words).bg, padding: '1px 2px', borderRadius: 3 }}>
+                    {x.text}
+                  </span>
+                ))}
+              </p>
+            </div>
+          )}
           <h3 style={{ marginTop: 24 }}>
             Keyword density: your top 10 {phraseLength === 1 ? 'words' : `${phraseLength} word phrases`}
           </h3>

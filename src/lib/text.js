@@ -31,6 +31,20 @@ export function countSentences(text) {
   return 1;
 }
 
+/**
+ * Split text into sentences for length highlighting, as [{text, words}].
+ * Keeps the original wording and trailing spaces so the pieces can be
+ * rendered back in order. A trailing fragment with no ending punctuation
+ * counts as its own sentence.
+ */
+export function splitSentences(text) {
+  if (!text || !text.trim()) return [];
+  const chunks = text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [];
+  return chunks
+    .map((chunk) => ({ text: chunk, words: tokenizeWords(chunk).length }))
+    .filter((s) => s.words > 0);
+}
+
 /** Count paragraphs: blocks separated by one or more blank lines. */
 export function countParagraphs(text) {
   const trimmed = (text || '').trim();
